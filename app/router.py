@@ -23,8 +23,11 @@ HUB_WORDS = {"HUB", "/HUB", "MENU", "/MENU", "HOME", "SWITCH", "BACK", "GO BACK"
 SLASH = {"/companion": "mode:companion", "/aftercare": "mode:post_treatment", "/treatment": "mode:post_treatment",
          "/goals": "menu:goals", "/plan": "menu:plan", "/services": "menu:services", "/human": "menu:human", "/privacy": "menu:privacy"}
 # WhatsApp ice breakers (shown on an empty chat) arrive as plain text: route them like the matching button.
-# Keep in sync with scripts/setup_whatsapp_commands.py. "What is Aster?" is left to the agent.
-ICE_BREAKERS = {"help me with my health goals": "mode:companion", "questions after my treatment": "mode:post_treatment"}
+# Keep in sync with scripts/setup_whatsapp_commands.py. The last two are the older ice breakers, still understood.
+ICE_BREAKERS = {"start my health journey": "mode:companion", "explore wellness services": "menu:services",
+                "link my current service": "menu:link", "chat with aster": "menu:chat",
+                "help me with my health goals": "mode:companion", "questions after my treatment": "mode:post_treatment"}
+CHAT_TEXT = "Sure! I'm here to chat – what's on your mind?"
 GREETING = re.compile(r"^\s*(hi+|hello|hey|hiya|yo|good (morning|afternoon|evening))( aster)?[\s!.,💛👋🙂]*$", re.I)
 
 TRIAGE_TEXT = ("One quick question so I can help in the right way: have you had care or treatment at "
@@ -346,6 +349,10 @@ async def handle(db: AsyncSession, user: User, button_id: str | None, text: str)
         await share_with_provider(db, user, slug, need)
     elif action == "ref:noshare":
         await outbound.send_text(db, user, "Okay – nothing was shared.", sender="aster_system")
+    elif action == "menu:link":  # "Link My Current Service": which partner they already use
+        await outbound.send_buttons(db, user, TRIAGE_TEXT, TRIAGE_BUTTONS)
+    elif action == "menu:chat":  # "Chat with Aster": no menu, just an open question
+        await outbound.send_text(db, user, CHAT_TEXT, sender="aster_system")
     elif action == "menu:human":
         await request_person(db, user)
     elif action == "invite:no":

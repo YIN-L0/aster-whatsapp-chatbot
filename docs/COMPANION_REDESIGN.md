@@ -125,7 +125,8 @@ already has one agent loop with tool filtering (`allow_tools`), so mode routing 
    `Continue My Assessment` (or `My Health Goals`) · `My Longevity Plan` · `My Care & Follow-ups` (asks for the
    clinic first without a provider link) · `Explore Health Services` · `Connect with a Care Team` ·
    `Privacy & Settings`. Row titles are cut at 24 characters, so "Continue My Health Assessment" is shortened.
-4. Ice breakers on first open: "Help me with my health goals", "Questions after my treatment", "What is Aster?".
+4. Ice breakers on first open: "Start My Health Journey" (goal list), "Explore Wellness Services" (services question),
+   "Link My Current Service" (partner question), "Chat with Aster" (open question). They route after consent.
 5. Contextual buttons at natural transitions only (end of a check-in, plan delivered), e.g.
    `[Health goals] [Menu]` — never appended to every message.
 6. The agent can also switch on intent with `switch_mode` ("actually, a question about my filler…").

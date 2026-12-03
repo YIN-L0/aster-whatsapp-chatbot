@@ -112,9 +112,24 @@ async def test_a_real_question_before_consent_is_answered_instead_of_the_triage(
 
 async def test_ice_breaker_tapped_before_consent_routes_after_consent(channel):
     set_provider(FakeProvider([]))
-    await handle_inbound(inbound("Help me with my health goals"))
+    await handle_inbound(inbound("Start My Health Journey"))
     await handle_inbound(inbound("I Agree", button_id="consent:yes"))
     assert channel.sent[-1]["type"] == "list" and channel.sent[-1]["text"].startswith("I'm Aster")
+
+
+async def test_every_configured_ice_breaker_routes_without_the_llm(channel):
+    from app import router
+    from scripts.setup_whatsapp_commands import SETTINGS
+    prompts = SETTINGS["prompts"]
+    assert len(prompts) <= 4 and all(len(p) <= 80 and p.isascii() for p in prompts)
+    assert all(p.lower() in router.ICE_BREAKERS for p in prompts)
+    await consent(channel)
+    await handle_inbound(inbound("Explore Wellness Services"))
+    assert "What kind of help" in channel.sent[-1]["text"]
+    await handle_inbound(inbound("Link My Current Service"))
+    assert channel.sent[-1]["text"] == router.TRIAGE_TEXT
+    await handle_inbound(inbound("Chat with Aster"))
+    assert channel.sent[-1]["text"] == router.CHAT_TEXT
 
 
 # ---------- menu and modes ----------
