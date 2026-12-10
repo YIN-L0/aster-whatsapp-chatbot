@@ -44,7 +44,7 @@ accepted, only for testing the website on a computer).
 **New tables**
 - `site_links`: `account_id` (unique), `user_id`, `linked_at`.
 - `site_link_codes`: `code_hash` (SHA-256), `account_id`, `expires_at` (10 min), `used_at`.
-- `hub_tokens` gets two nullable columns: `source` (`whatsapp` | `site`) and `site_items` (JSON of the website requests, kept only with the token).
+- `hub_tokens` gets two nullable columns: `source` (`whatsapp` | `site`) and `site_items` (JSON of the website requests). `site_items` is erased when the session expires (scheduler, every tick), is replaced, or the account is disconnected.
 
 **New endpoints** (all need `X-Site-Key`; account id in the body or query, a string up to 64 chars)
 

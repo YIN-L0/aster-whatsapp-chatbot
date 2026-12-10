@@ -146,6 +146,9 @@ async def scheduler_loop(stop: asyncio.Event) -> None:
     while not stop.is_set():
         try:
             async with session_scope() as db:
+                from app.site_hub import forget_expired_site_items
+
+                await forget_expired_site_items(db)  # website appointments last only as long as their session
                 n = await run_due(db)
                 if n:
                     log.info("scheduler sent %s check-ins", n)

@@ -214,3 +214,22 @@ async def test_delete_my_data_removes_the_link(channel, web):
     async with session_scope() as db:
         assert await db.scalar(select(SiteLink)) is None
         assert await db.scalar(select(HubToken)) is None
+
+
+async def test_website_items_are_erased_when_the_session_ends(channel, web):
+    await _linked(channel, web)
+    items = {"account_id": ACCOUNT, "items": [{"service": "Facial"}]}
+    web.post("/hub/api/site/session", json=items, headers=KEY)
+    async with session_scope() as db:
+        row = await db.scalar(select(HubToken).where(HubToken.source == "site"))
+        row.expires_at = utcnow() - timedelta(seconds=1)
+    async with session_scope() as db:
+        await site_hub.forget_expired_site_items(db)
+    async with session_scope() as db:
+        assert (await db.scalar(select(HubToken).where(HubToken.source == "site"))).site_items is None
+
+    web.post("/hub/api/site/session", json=items, headers=KEY)
+    web.delete("/hub/api/site/link", params={"account_id": ACCOUNT}, headers=KEY)  # disconnect erases them too
+    async with session_scope() as db:
+        rows = list(await db.scalars(select(HubToken).where(HubToken.source == "site")))
+        assert rows and all(r.site_items is None for r in rows)

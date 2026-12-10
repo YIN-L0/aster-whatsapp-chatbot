@@ -18,7 +18,7 @@ from urllib.parse import quote, urlsplit
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import hub, outbound
@@ -144,8 +144,15 @@ async def handle_link_message(db: AsyncSession, user: User, text: str) -> bool:
 
 
 async def _revoke_site_tokens(db: AsyncSession, user_id) -> None:
-    await db.execute(update(HubToken).where(HubToken.user_id == user_id, HubToken.source == "site",
-                                            HubToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
+    """Ends the user's website sessions and erases the website appointments they carried."""
+    await db.execute(update(HubToken).where(HubToken.user_id == user_id, HubToken.source == "site")
+                     .values(revoked_at=func.coalesce(HubToken.revoked_at, utcnow()), site_items=None))
+
+
+async def forget_expired_site_items(db: AsyncSession) -> None:
+    """Website appointments are kept only while their 2-hour session lasts."""
+    await db.execute(update(HubToken).where(HubToken.source == "site", HubToken.site_items.is_not(None),
+                                            HubToken.expires_at <= utcnow()).values(site_items=None))
 
 
 async def unlink_user(db: AsyncSession, user: User) -> int:
@@ -238,6 +245,7 @@ async def api_session(body: SessionIn, x_site_key: str | None = Header(default=N
         user = await _linked_user(db, body.account_id)
         if user is None or not user.health_consent:
             raise HTTPException(status_code=409, detail="not linked")
+        await forget_expired_site_items(db)
         await _revoke_site_tokens(db, user.id)
         token = secrets.token_urlsafe(32)
         items = [i.model_dump(mode="json") for i in body.items]
