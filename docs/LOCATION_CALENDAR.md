@@ -8,7 +8,7 @@ user's calendar, and it only gets a location when the user shares one.
 | Topic | Decision |
 |---|---|
 | Calendar | One-tap links: an `.ics` file (iPhone, Outlook, Apple Calendar) and a Google Calendar link. No Google / Microsoft login. Aster sends its own reminders in the chat. |
-| Nearby search | A Google Maps search link ("registered dietitian near Carmel, IN 46032"). No API key, no cost. Aster doesn't list, rank or vouch for non-partner providers. |
+| Nearby search | Up to 3 places found by a web search, each with the service's price and unit and its source page, or a labelled estimate range (docs/CARE_HUB.md §2), plus a Google Maps search link. Aster doesn't rank or vouch for non-partner providers. Without web search (switched off, OpenAI provider, error) only the Maps link. |
 | Display | Partner options from `find_services` first; the nearby link comes after them, labelled "not Aster partners". |
 | Location privacy | Only ZIP / city / state is stored. A shared pin is turned into an area on arrival (OpenStreetMap reverse geocoding) and the coordinates are dropped. Users can also type a ZIP or city. |
 
@@ -23,9 +23,11 @@ user's calendar, and it only gets a location when the user shares one.
 - The agent sees `location=` in the context. `#reset` clears it; the privacy text says what is kept.
 
 **Nearby options**
-- `search_nearby(query)` → the system sends, after the agent's reply, the Maps link with the "not reviewed by Aster"
-  note. Logged as `referral_offers.status = nearby_shown`.
-- Prompt rule: only when the user wants options near them beyond `find_services`, or none fit; never for emergencies.
+- `search_nearby(query)` → `app/price_search.py` looks up places and prices; the system sends, after the agent's
+  reply, the place cards (or only the Maps link if the lookup isn't available) with the "not reviewed by Aster" note.
+  Logged as `referral_offers.status = nearby_shown` with the place names.
+- Prompt rule: when the user wants options near them beyond `find_services`, none fit, or they ask what a service
+  costs near them; never for emergencies.
 
 **Calendar**
 - When a user mentions an appointment outside Aster, the agent asks for what's missing (date, time, place), offers to

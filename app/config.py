@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     public_base_url: str = ""
     # Turns a shared location pin into a ZIP code and city (OpenStreetMap); the pin itself is not stored.
     geocoder_url: str = "https://nominatim.openstreetmap.org/reverse"
+    # Nearby search with prices (Claude web search, ~$0.05 a lookup). Off = the Google Maps link only.
+    price_search: bool = True
+    price_search_model: str = ""  # empty = ANTHROPIC_MODEL
     staff_whatsapp_numbers: str = ""  # comma separated wa_ids that receive handoff alerts
     demo_mode: bool = True
     admin_token: str = "admin-key"

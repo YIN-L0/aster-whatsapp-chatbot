@@ -12,7 +12,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assessment_engine as eng
-from app import booking, cal, companion, followups, journeys, knowledge, memory, places, providers, referral, router
+from app import (booking, cal, companion, followups, journeys, knowledge, memory, places, price_search, providers,
+                 referral, router)
 from app.channels import Button, is_web_user
 from app.config import get_settings
 from app.handoff import create_handoff
@@ -213,9 +214,10 @@ the context lists what they've said no to.
 >= 2) – that is care, not a referral.
 
 ## Location, nearby options and calendar (either mode)
-- search_nearby sends a Google Maps search for providers near them – not partners, not reviewed by Aster. Use it only \
-when they want options near them beyond what find_services gave (after those, never instead of them), or nothing \
-there fits. Never for emergencies – that's 911.
+- search_nearby looks up places near them on the web, with the price of the service at each (or an estimated \
+range), plus a Google Maps link – not partners, not reviewed by Aster. Use it when they want options near them beyond \
+what find_services gave (after those, never instead of them), when nothing there fits, or when they ask what a \
+service costs near them. Never for emergencies – that's 911.
 - If it returns need_location, ask them in one short sentence to tap Send location or type their ZIP code or city. \
 When they type one, call set_location, then search_nearby again. "📍 Shared my location: …" means it's saved: run \
 the search they wanted. Location in the context shows what's known.
@@ -465,11 +467,13 @@ REFERRAL_TOOLS = [
               "required": ["provider", "need"]}),
 ]
 LOCAL_TOOLS = [
-    ToolSpec("search_nearby", "A Google Maps search for providers near the user – not partners, not reviewed by "
-             "Aster. Only when they want options near them beyond find_services, or none fit. The link is sent after "
-             "your message. Without a known location it asks the user for one instead.",
+    ToolSpec("search_nearby", "Looks up places near the user on the web with the price of the service at each, plus a "
+             "Google Maps link – not partners, not reviewed by Aster. When they want options near them beyond "
+             "find_services, none fit, or they ask what a service costs near them. The results are sent after your "
+             "message. Without a known location it asks the user for one instead.",
              {"type": "object", "properties": {
-                 "query": {"type": "string", "description": "what to look for, plain words, e.g. 'registered dietitian'"}},
+                 "query": {"type": "string", "description": "the service to look for, plain words, e.g. 'Botox', "
+                           "'registered dietitian', 'personal trainer'"}},
               "required": ["query"]}),
     ToolSpec("set_location", "Save the ZIP code or city the user typed (for nearby searches). Only the area is kept.",
              {"type": "object", "properties": {
@@ -847,8 +851,8 @@ async def _exec_referral(st: TurnState, name: str, args: dict) -> dict:
             "order, each with what it is and why it fits (reasons) and any uncertainties, plus the neutral option. Don't "
             "give prices or contact details until they show interest in one; then give them. Use only what is here – "
             "never invent services, results or qualifications. The partnership disclosure is added automatically. "
-            "If they want more options near them, or none of these fit, search_nearby adds a Google Maps search "
-            "after these.")}
+            "If they want more options near them, or none of these fit, search_nearby adds places near them with "
+            "prices after these.")}
 
     if name == "share_with_provider":
         p = providers.get(args.get("provider"))
@@ -881,8 +885,18 @@ async def _exec_local(st: TurnState, name: str, args: dict) -> dict:
             st.ask_location = LOCATION_ASK
             return {"status": "need_location", "note": "A 'Send location' button is added after your message. Ask "
                     "them in one short sentence to tap it or type their ZIP code or city. Don't search yet."}
+        result = await price_search.lookup(db, user, query)
+        await referral.log(db, user, referral.ANY_NEED, "nearby_shown", mode=user.active_mode,
+                           shown=[p.name for p in result.places] if result else None)
+        if result:
+            st.after_reply_texts.append(price_search.message(result, user))
+            return {"status": "shown", "area": places.label(user), "places": price_search.for_agent(result),
+                    "note": "The search is done: these places, each with its price or an estimated range and source, "
+                            "plus a Google Maps link, are sent right after your message, labelled as not reviewed by "
+                            "Aster. Say in one short sentence that they're below – don't repeat the list or prices, and "
+                            "don't ask whether to search. If they pick one, you can help them plan the visit and offer "
+                            "add_to_calendar with its name and address. Never invent places, prices or links."}
         st.after_reply_texts.append(places.nearby_message(query, user))
-        await referral.log(db, user, referral.ANY_NEED, "nearby_shown", mode=user.active_mode)
         return {"status": "shown", "area": places.label(user),
                 "note": "The search is done: the Google Maps link is sent right after your message, labelled as not "
                         "reviewed by Aster. Say in one short sentence that it's below (don't ask whether to search). "

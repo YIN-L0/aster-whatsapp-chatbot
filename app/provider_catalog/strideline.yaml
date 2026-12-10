@@ -1,4 +1,4 @@
-# FICTIONAL DEMO PROVIDER – Strideline Coaching is made up. Contact details, price and coverage are placeholders.
+# FICTIONAL DEMO PROVIDER – Strideline Coaching is made up. Contact details, prices (marked "demo price") and coverage are placeholders.
 slug: strideline
 name: Strideline Coaching
 aliases: [Strideline]  # names a plan must never contain
@@ -15,5 +15,5 @@ age_min: 18
 contact: {phone: "(463) 555-0111", email: hello@strideline.example, website: "https://www.strideline.example"}
 booking: contact
 services:
-  - {need: s_fitness, label: Personal health and fitness coaching, price_text: "see the provider",
+  - {need: s_fitness, label: Personal health and fitness coaching, price_text: "$75 per session, or $260 per month for 4 (demo price)",
      about: "Personal coaching for fitness and healthy habits."}

@@ -1,4 +1,4 @@
-# FICTIONAL DEMO PROVIDER – PulseLoop is made up. Contact details, price and coverage are placeholders.
+# FICTIONAL DEMO PROVIDER – PulseLoop is made up. Contact details, prices (marked "demo price") and coverage are placeholders.
 slug: pulseloop
 name: PulseLoop
 aliases: [PulseLoop]  # names a plan must never contain
@@ -15,6 +15,6 @@ age_min: 18
 contact: {phone: "(463) 555-0122", email: hello@pulseloop.example, website: "https://www.pulseloop.example"}
 booking: contact
 services:
-  - {need: s_wearable, label: Wearable health tracker, price_text: "see the provider",
+  - {need: s_wearable, label: Wearable health tracker, price_text: "$249 per device + $6/month membership (demo price)",
      about: "A wearable device for everyday health tracking.",
      note: "A wearable isn't a medical device and can't diagnose anything."}

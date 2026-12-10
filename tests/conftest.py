@@ -8,6 +8,7 @@ os.environ["WA_APP_SECRET"] = ""
 os.environ["STAFF_WHATSAPP_NUMBERS"] = "15559990000"
 os.environ["DEMO_MODE"] = "true"
 os.environ["BOOKING_API_URL"] = ""  # tests must never reach the real booking backend
+os.environ["PRICE_SEARCH"] = "false"  # nor the real web search (tests that need it use a fake client)
 
 import itertools  # noqa: E402
 

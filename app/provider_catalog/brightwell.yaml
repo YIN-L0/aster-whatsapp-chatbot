@@ -1,4 +1,4 @@
-# FICTIONAL DEMO PROVIDER – Brightwell Supplements is made up. Contact details, price and coverage are placeholders.
+# FICTIONAL DEMO PROVIDER – Brightwell Supplements is made up. Contact details, prices (marked "demo price") and coverage are placeholders.
 slug: brightwell
 name: Brightwell Supplements
 aliases: [Brightwell]  # names a plan must never contain
@@ -15,6 +15,6 @@ age_min: 18
 contact: {phone: "(463) 555-0133", email: hello@brightwell.example, website: "https://www.brightwell.example"}
 booking: contact
 services:
-  - {need: s_supplement, label: Supplements, price_text: "see the provider",
+  - {need: s_supplement, label: Supplements, price_text: "from $28 per 30-day bottle (demo price)",
      about: "Dietary supplements.",
      note: "Check with your doctor or pharmacist before starting any supplement."}

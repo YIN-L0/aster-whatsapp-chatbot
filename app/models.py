@@ -341,3 +341,14 @@ class ReferralOffer(TimestampMixin, Base):
     providers_shown: Mapped[list | None] = mapped_column(JSON)
     source_mode: Mapped[str | None] = mapped_column(String(16))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PriceLookup(TimestampMixin, Base):
+    """A cached nearby price search (app/price_search.py): the same service near the same area is reused for 24 h."""
+
+    __tablename__ = "price_lookups"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    query_key: Mapped[str] = mapped_column(String(120), index=True)
+    area_key: Mapped[str] = mapped_column(String(60))
+    result: Mapped[dict] = mapped_column(JSON)
