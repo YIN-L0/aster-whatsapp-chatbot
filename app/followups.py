@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import journeys
 from app.config import get_settings
-from app.models import Appointment, Checkin, Journey, User, utcnow
+from app.models import Appointment, Checkin, Journey, User, UserProduct, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +74,21 @@ async def send_checkin(db: AsyncSession, user: User, checkin: Checkin) -> bool:
         return False
     if checkin.kind == "recovery":
         user.active_mode = "post_treatment"  # the check-in is the topic; other progress is kept
+    if checkin.kind == "product_reorder":
+        from app import care_hub
+        from app.channels import Button
+
+        product = await db.get(UserProduct, checkin.product_id)
+        if not product or product.status != "active":
+            checkin.status = "cancelled"
+            return False
+        ok = await outbound.send_buttons(
+            db, user, care_hub.reorder_text(user, product),
+            [Button(f"care:restock:{care_hub.short_id(product.id)}", "Got a new pack"),
+             Button("care:products", "My products"), Button("menu:open", "Hub")])
+        checkin.status = "sent" if ok else "failed"
+        checkin.sent_at = utcnow()
+        return ok
     if checkin.kind == "appointment_reminder":
         appt = await db.get(Appointment, checkin.appointment_id)
         if not appt or appt.status != "confirmed":

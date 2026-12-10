@@ -175,7 +175,8 @@ class Checkin(TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     journey_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("journeys.id", ondelete="CASCADE"))
     appointment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
-    kind: Mapped[str] = mapped_column(String(24), default="recovery")  # recovery|appointment_reminder
+    product_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # for product_reorder
+    kind: Mapped[str] = mapped_column(String(24), default="recovery")  # recovery|appointment_reminder|product_reorder
     protocol_step: Mapped[int | None] = mapped_column(Integer)
     day_offset: Mapped[int | None] = mapped_column(Integer)
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
@@ -204,6 +205,7 @@ class Appointment(TimestampMixin, Base):
     # Appointments the user told Aster about (source=user_reported, provider_slug=external) for the calendar file
     location: Mapped[str | None] = mapped_column(String(200))
     duration_minutes: Mapped[int | None] = mapped_column(Integer)
+    website: Mapped[str | None] = mapped_column(String(200))
 
 
 class Handoff(TimestampMixin, Base):
@@ -352,3 +354,35 @@ class PriceLookup(TimestampMixin, Base):
     query_key: Mapped[str] = mapped_column(String(120), index=True)
     area_key: Mapped[str] = mapped_column(String(60))
     result: Mapped[dict] = mapped_column(JSON)
+
+
+class UserProduct(TimestampMixin, Base):
+    """A product the user told Aster about (My Care Hub → My Products). Aster only counts what they said: days left,
+    run-out and a reorder reminder. Never doses or advice (docs/CARE_HUB.md §3.2)."""
+
+    __tablename__ = "user_products"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    category: Mapped[str] = mapped_column(String(16), default="supplement")  # supplement|skincare|other
+    provider_slug: Mapped[str | None] = mapped_column(String(32))  # a partner in app/provider_catalog, if it is theirs
+    servings_total: Mapped[int] = mapped_column(Integer)
+    servings_per_day: Mapped[int] = mapped_column(Integer, default=1)
+    received_on: Mapped[date] = mapped_column(Date)
+    reorder_url: Mapped[str | None] = mapped_column(String(300))
+    lead_days: Mapped[int] = mapped_column(Integer, default=6)
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active|stopped
+
+
+class UserDevice(TimestampMixin, Base):
+    """A connected wearable. Demo only for now: the numbers shown are sample data (docs/CARE_HUB.md §3.2)."""
+
+    __tablename__ = "user_devices"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider_slug: Mapped[str] = mapped_column(String(32), default="pulseloop")
+    name: Mapped[str] = mapped_column(String(60))
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    demo: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -272,12 +272,12 @@ async def test_a_new_partner_link_code_is_welcomed(channel):
 
 async def test_my_care_opens_for_everyone_and_asks_about_the_clinic_only_when_needed(channel):
     await consent(channel)
-    for way in (inbound("My Care & Follow-ups", button_id="menu:care"), inbound("/aftercare")):
+    for way in (inbound("My Care Hub", button_id="menu:care"), inbound("/aftercare"), inbound("/care")):
         await handle_inbound(way)
         menu = channel.sent[-1]
         assert menu["type"] == "list" and len(menu["button"]) <= 20
-        assert _ids(menu) == ["care:appointments", "care:book", "care:treatment", "care:reminders", "care:change",
-                              "menu:open"]
+        assert _ids(menu) == ["care:appointments", "care:products", "care:devices", "care:reminders", "care:book",
+                              "care:treatment", "care:change", "menu:open"]
         assert all(len(r["title"]) <= 24 and len(r["description"]) <= 72 for r in menu["rows"])
     await handle_inbound(inbound("My Appointments", button_id="care:appointments"))
     assert "don't see any upcoming appointments" in channel.sent[-1]["text"]

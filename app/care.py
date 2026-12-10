@@ -1,4 +1,4 @@
-"""My Care & Follow-ups: the submenu, the user's appointments and reminders. Deterministic: no LLM call.
+"""My Care Hub: the submenu, the user's appointments, products, devices and reminders. Deterministic: no LLM call.
 
 Booking and treatment support need a clinic link and a mode switch, so those two live in app.router.
 """
@@ -9,22 +9,24 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import booking, outbound
+from app import booking, care_hub, outbound
 from app.channels import Button, ListRow, is_web_user
 from app.handoff import create_handoff
-from app.models import Appointment, Checkin, User, utcnow
+from app.models import Appointment, Checkin, User, UserProduct, utcnow
 
-MENU_TEXT = "My Care & Follow-ups – what do you need?"
-MENU_BUTTON = "My care options"
+MENU_TEXT = "My Care Hub – your visits, products and devices in one place. What do you need?"
+MENU_BUTTON = "My Care Hub"
 MENU_ROWS = [
     ListRow("care:appointments", "My Appointments", "See your upcoming visits"),
-    ListRow("care:book", "Book an Appointment", "Pick a time at Essence"),
-    ListRow("care:treatment", "My Treatment & Recovery", "Aftercare questions and check-ins"),
+    ListRow("care:products", "My Products", "Supplies you track and when to reorder"),
+    ListRow("care:devices", "My Devices", "Your connected wearables"),
     ListRow("care:reminders", "My Reminders", "Upcoming check-ins and reminders"),
-    ListRow("care:change", "Change or Cancel", "Our team will help you"),
+    ListRow("care:book", "Book an Appointment", "Pick a time at Essence"),
+    ListRow("care:treatment", "Treatment & Recovery", "Aftercare questions and check-ins"),
+    ListRow("care:change", "Change or Cancel", "Change or cancel a visit"),
     ListRow("menu:open", "Back to Hub", "Return to the main menu"),
 ]
-BACK = Button("menu:care", "Back to My Care")
+BACK = Button("menu:care", "Back to Care Hub")
 MAX_LISTED = 10
 CLINIC_PHONE = "(317) 555-0142"
 LOOKUP_FAILED = "_I couldn't reach the clinic's booking system just now, so this may not be up to date._"
@@ -105,7 +107,12 @@ async def send_reminders(db: AsyncSession, user: User) -> None:
                                                   Checkin.due_at >= utcnow()).order_by(Checkin.due_at))
     lines = []
     for c in list(rows)[:MAX_LISTED]:
-        if c.kind == "appointment_reminder":
+        if c.kind == "product_reorder":
+            p = await db.get(UserProduct, c.product_id)
+            if p is None or p.status != "active":
+                continue
+            what = f"Reorder reminder: {p.name}"
+        elif c.kind == "appointment_reminder":
             a = await db.get(Appointment, c.appointment_id)
             if a is None or a.status != "confirmed":
                 continue
@@ -135,3 +142,37 @@ async def request_change(db: AsyncSession, user: User, links: dict) -> None:
         text = ("I don't see any upcoming appointments for you. If you booked with Essence another way, please call "
                 f"the clinic at {CLINIC_PHONE}.")
     await outbound.send_buttons(db, user, text, [BACK])
+
+
+async def send_products(db: AsyncSession, user: User) -> None:
+    items = await care_hub.products(db, user)
+    buttons = [Button(f"care:restock:{care_hub.short_id(items[0].id)}", "Got a new pack")] if len(items) == 1 else []
+    await outbound.send_buttons(db, user, care_hub.products_text(user, items), buttons + [BACK])
+
+
+async def send_devices(db: AsyncSession, user: User) -> None:
+    items = await care_hub.devices(db, user)
+    first = (Button("care:device_off", "Disconnect") if items else Button("care:device_on", "Connect demo device"))
+    await outbound.send_buttons(db, user, care_hub.devices_text(user, items), [first, BACK])
+
+
+async def connect_device(db: AsyncSession, user: User) -> None:
+    await care_hub.connect_demo_device(db, user)
+    await send_devices(db, user)
+
+
+async def disconnect_devices(db: AsyncSession, user: User) -> None:
+    for d in await care_hub.devices(db, user):
+        await db.delete(d)
+    await outbound.send_buttons(db, user, "Done – your device is disconnected.", [BACK])
+
+
+async def restock(db: AsyncSession, user: User, ref: str) -> None:
+    p = await care_hub.find_product(db, user, ref)
+    if p is None:
+        await outbound.send_buttons(db, user, "I couldn't find that product any more.", [BACK])
+        return
+    await care_hub.restock(db, user, p)
+    s = care_hub.supply(p, care_hub.today(user))
+    await outbound.send_buttons(db, user, f"Great – I've restarted the countdown for *{p.name}*: {s['days_left']} days, "
+                                f"I'll remind you around {s['reorder_on']:%b %-d}.", [Button("care:products", "My products"), BACK])

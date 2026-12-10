@@ -20,7 +20,7 @@ from app.models import Appointment, CompanionAssessment, Handoff, Journey, Messa
 PREFIXES = ("entry:", "menu:", "mode:", "invite:", "ref:", "care:")  # ref:yes is turned into text for the agent first
 # HUB is the word users are shown; MENU and the rest still work (older messages and habits say MENU)
 HUB_WORDS = {"HUB", "/HUB", "MENU", "/MENU", "HOME", "SWITCH", "BACK", "GO BACK"}
-SLASH = {"/companion": "mode:companion", "/aftercare": "menu:care", "/treatment": "mode:post_treatment",
+SLASH = {"/companion": "mode:companion", "/aftercare": "menu:care", "/care": "menu:care", "/treatment": "mode:post_treatment",
          "/goals": "menu:goals", "/plan": "menu:plan", "/services": "menu:services", "/human": "menu:human", "/privacy": "menu:privacy"}
 # WhatsApp ice breakers (shown on an empty chat) arrive as plain text: route them like the matching button.
 # Keep in sync with scripts/setup_whatsapp_commands.py. The last two are the older ice breakers, still understood.
@@ -170,8 +170,8 @@ async def send_menu(db: AsyncSession, user: User) -> None:
     # My Care is open to everyone; booking and treatment support ask about the clinic first (enter_post_treatment)
     rows += [
         ListRow("menu:plan", "My Longevity Plan", "View your personalized health goals and next steps"),
-        ListRow("menu:care", "My Care & Follow-ups",
-                here("post_treatment") + "Appointments, treatment support and reminders"),
+        ListRow("menu:care", "My Care Hub",
+                here("post_treatment") + "Visits, products, devices and reminders"),
         ListRow("menu:services", "Explore Health Services", "Discover relevant providers and services"),
         ListRow("menu:human", "Connect with a Care Team", "Request support from a real person"),
         ListRow("menu:privacy", "Privacy & Settings", "Manage your data and preferences"),
@@ -372,6 +372,16 @@ async def handle(db: AsyncSession, user: User, button_id: str | None, text: str)
         await care.send_reminders(db, user)
     elif action == "care:change":
         await care.request_change(db, user, await provider_links(db, user))
+    elif action == "care:products":
+        await care.send_products(db, user)
+    elif action == "care:devices":
+        await care.send_devices(db, user)
+    elif action == "care:device_on":
+        await care.connect_device(db, user)
+    elif action == "care:device_off":
+        await care.disconnect_devices(db, user)
+    elif action.startswith("care:restock:"):
+        await care.restock(db, user, action.removeprefix("care:restock:"))
     elif action == "menu:plan":
         await send_plan(db, user)
     elif action == "menu:services":

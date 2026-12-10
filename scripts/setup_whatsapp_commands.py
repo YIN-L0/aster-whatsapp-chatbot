@@ -22,7 +22,7 @@ SETTINGS = {
         {"command_name": "hub", "command_description": "Open Your Longevity Hub"},
         {"command_name": "goals", "command_description": "Set up a health goal"},
         {"command_name": "companion", "command_description": "Your health goals and personalized assessment"},
-        {"command_name": "aftercare", "command_description": "My care & follow-ups: treatment support and check-ins"},
+        {"command_name": "aftercare", "command_description": "My Care Hub: visits, products, devices"},
         {"command_name": "plan", "command_description": "View your longevity plan"},
         {"command_name": "human", "command_description": "Connect with a care team"},
         {"command_name": "privacy", "command_description": "Manage your data and preferences"},

@@ -122,13 +122,14 @@ already has one agent loop with tool filtering (`allow_tools`), so mode routing 
 1. Commands configured once via a setup script: `/menu`, `/companion`, `/aftercare`, `/plan`, `/human`.
 2. Typed keywords work too: `MENU`, `HOME`, `SWITCH`.
 3. `MENU` sends a **list message**, "Your Longevity Hub" (docs/menu_v2.png):
-   `Continue My Assessment` (or `My Health Goals`) · `My Longevity Plan` · `My Care & Follow-ups` ·
+   `Continue My Assessment` (or `My Health Goals`) · `My Longevity Plan` · `My Care Hub` ·
    `Explore Health Services` · `Connect with a Care Team` · `Privacy & Settings`. Row titles are cut at 24
    characters, so "Continue My Health Assessment" is shortened.
-   `My Care & Follow-ups` (also `/aftercare`) opens a second list for everyone (`app/care.py`): `My Appointments`
-   (upcoming only) · `Book an Appointment` · `My Treatment & Recovery` · `My Reminders` · `Change or Cancel` (alerts
-   the clinic team; Aster can't change bookings itself) · `Back to Hub`. Only booking and treatment support need an
-   Essence link: without one Aster asks, and "Yes" carries on to what was tapped.
+   `My Care Hub` (also `/care`, `/aftercare`) opens a second list for everyone (`app/care.py`, docs/CARE_HUB.md):
+   `My Appointments` (upcoming only) · `My Products` · `My Devices` · `My Reminders` · `Book an Appointment` ·
+   `Treatment & Recovery` · `Change or Cancel` (alerts the clinic team; Aster can't change bookings itself) ·
+   `Back to Hub`. Only booking and treatment support need an Essence link: without one Aster asks, and "Yes" carries
+   on to what was tapped.
 4. Ice breakers on first open: "Start My Health Journey" (goal list), "Explore Wellness Services" (services question),
    "Link My Current Service" (partner list), "Chat with Aster" (open question). They route after consent.
 5. Contextual buttons at natural transitions only (end of a check-in, plan delivered), e.g.

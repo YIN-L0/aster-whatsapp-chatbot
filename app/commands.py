@@ -13,7 +13,8 @@ from app.followups import plan_for_journey, send_checkin
 from app.handoff import create_handoff, resolve_all
 from app.models import (
     AgentRun, Appointment, Checkin, CompanionAssessment, Handoff, JournalEntry, Journey, Message, PendingAction,
-    Plan, ProfileFact, ProviderLink, ReferralOffer, SymptomObservation, User, UserGoal, utcnow,
+    Plan, ProfileFact, ProviderLink, ReferralOffer, SymptomObservation, User, UserDevice, UserGoal, UserProduct,
+    utcnow,
 )
 
 DEMO_SCENARIOS = {
@@ -41,7 +42,8 @@ async def wipe_user_data(db: AsyncSession, user: User, keep_messages: bool = Fal
     if jids:
         await db.execute(delete(SymptomObservation).where(SymptomObservation.journey_id.in_(jids)))
     for model in (JournalEntry, Checkin, Appointment, Handoff, PendingAction, AgentRun, Journey,
-                  ProfileFact, UserGoal, CompanionAssessment, Plan, ReferralOffer, ProviderLink):
+                  ProfileFact, UserGoal, CompanionAssessment, Plan, ReferralOffer, ProviderLink, UserProduct,
+                  UserDevice):
         await db.execute(delete(model).where(model.user_id == user.id))
     if not keep_messages:
         await db.execute(delete(Message).where(Message.user_id == user.id))

@@ -6,14 +6,15 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import assessment_engine as eng
-from app import (booking, cal, companion, followups, journeys, knowledge, memory, places, price_search, providers,
-                 referral, router)
+from app import (booking, cal, care_hub, companion, followups, journeys, knowledge, memory, places, price_search,
+                 providers, referral, router)
 from app.channels import Button, is_web_user
 from app.config import get_settings
 from app.handoff import create_handoff
@@ -224,6 +225,16 @@ the search they wanted. Location in the context shows what's known.
 - When they mention an appointment outside Aster (booked or planned – e.g. with a provider they found), ask for \
 what's missing of the date, time and place, then offer to add it to their calendar with reminders. Call \
 add_to_calendar only after they say yes. The links are sent for you – never write calendar links yourself.
+- To move or cancel one of their own appointments (CARE HUB), confirm the change, then call update_appointment. For \
+clinic bookings, say the clinic team will help and use request_handoff (reason booking_change).
+
+## My Care Hub products (either mode)
+- When they tell you about a product they use and how much they have (e.g. "I started a 60-capsule bottle of vitamin \
+D, 2 a day"), offer to track it so you can remind them before it runs out; call track_product once they agree. Ask \
+only for what's missing of the pack size and how many a day. Use only their numbers – never suggest a product, \
+amount or dose, and never comment on whether the dose is right.
+- "I got a new bottle", "I have 10 left", "I stopped taking it" → update_product. The CARE HUB line in the context \
+shows what's tracked.
 
 ## Output
 Return the final answer as the JSON object described by the output schema: "messages" is the list of WhatsApp \
@@ -489,6 +500,34 @@ LOCAL_TOOLS = [
                  "duration_minutes": {"type": "integer", "description": "only if they said; default 60"},
                  "address": {"type": "string", "description": "only if they said"}},
               "required": ["provider_name", "what", "start_local"]}),
+    ToolSpec("track_product", "Start tracking a product the user uses (supplement, skincare…) so Aster counts down the "
+             "supply and reminds them to reorder. Only with what they told you – never suggest products or doses.",
+             {"type": "object", "properties": {
+                 "name": {"type": "string", "description": "as they said, e.g. 'Vitamin C'"},
+                 "servings_total": {"type": "integer", "description": "servings in the pack, e.g. 30 tablets → 30"},
+                 "servings_per_day": {"type": "integer", "description": "how many they use a day, as they said; default 1"},
+                 "received_on": {"type": "string", "description": "YYYY-MM-DD when they got or opened it; default today"},
+                 "category": {"type": "string", "enum": ["supplement", "skincare", "other"]},
+                 "reorder_url": {"type": "string", "description": "only if they gave a link to reorder"}},
+              "required": ["name", "servings_total"]}),
+    ToolSpec("update_product", "Change a tracked product (CARE HUB in the context): new_pack = they got a new one (the "
+             "countdown restarts), servings_left = they counted what's left, change = a different amount a day or pack "
+             "size for the same pack, stop = they stopped using it.",
+             {"type": "object", "properties": {
+                 "product": {"type": "string", "description": "its id from CARE HUB, or its name"},
+                 "action": {"type": "string", "enum": ["new_pack", "servings_left", "change", "stop"]},
+                 "servings_left": {"type": "integer"},
+                 "servings_per_day": {"type": "integer", "description": "change only"},
+                 "servings_total": {"type": "integer", "description": "new_pack or change, if the pack size differs"},
+                 "received_on": {"type": "string", "description": "new_pack only: YYYY-MM-DD, default today"}},
+              "required": ["product", "action"]}),
+    ToolSpec("update_appointment", "After the user confirmed: move or cancel an appointment they added themselves (CARE "
+             "HUB 'own appointments' in the context). Not for clinic bookings – those go to the clinic team.",
+             {"type": "object", "properties": {
+                 "appointment": {"type": "string", "description": "its id from CARE HUB"},
+                 "action": {"type": "string", "enum": ["reschedule", "cancel"]},
+                 "start_local": {"type": "string", "description": "reschedule only: YYYY-MM-DDTHH:MM local time"}},
+              "required": ["appointment", "action"]}),
 ]
 LOCAL_TOOL_NAMES = {t.name for t in LOCAL_TOOLS}
 TOOLS += _companion_tools() + REFERRAL_TOOLS + LOCAL_TOOLS
@@ -925,7 +964,106 @@ async def _exec_local(st: TurnState, name: str, args: dict) -> dict:
         return {"status": "added", "when": f"{start:%a %b %-d, %-I:%M %p}", "reminders": reminders,
                 "note": "The calendar links are sent after your message – don't write links. Confirm in one short "
                         "sentence."}
+
+    if name in ("track_product", "update_product"):
+        return await _exec_product(st, name, args)
+
+    if name == "update_appointment":
+        return await _exec_update_appointment(st, args)
     return {"error": f"unknown_tool {name}"}
+
+
+def _date_arg(raw, default: date) -> date | None:
+    if not raw:
+        return default
+    try:
+        return date.fromisoformat(str(raw).strip()[:10])
+    except ValueError:
+        return None
+
+
+def _product_status(user: User, p) -> dict:
+    s = care_hub.supply(p, care_hub.today(user))
+    return {"id": care_hub.short_id(p.id), "name": p.name, "days_left": s["days_left"],
+            "servings_left": s["servings_left"], "runs_out": f"{s['run_out']:%b %-d}",
+            "remind_on": f"{s['reorder_on']:%b %-d}" if s["reorder_on"] > care_hub.today(user) else None,
+            "reorder_soon": s["badge"] != "On track"}
+
+
+async def _exec_product(st: TurnState, name: str, args: dict) -> dict:
+    db, user = st.db, st.user
+    today = care_hub.today(user)
+    received = _date_arg(args.get("received_on"), today)
+    if received is None:
+        return {"error": "bad_date", "hint": "received_on must be YYYY-MM-DD. Ask when they got it."}
+    reminders = {"reminders_on": bool(user.proactive_opt_in)}
+    if name == "track_product":
+        per_day = args.get("servings_per_day") or 1
+        p, problems = await care_hub.add_product(
+            db, user, name=str(args.get("name") or ""), servings_total=args.get("servings_total"),
+            servings_per_day=per_day, received_on=received, category=str(args.get("category") or "supplement"),
+            reorder_url=args.get("reorder_url"))
+        if problems:
+            return {"problems": problems}
+        return {"status": "tracking", **_product_status(user, p), **reminders,
+                "note": "Confirm in one short sentence: how many days it lasts and when you'll remind them (or that "
+                        "it's time to reorder now). They can see it in My Care Hub → My Products."}
+    p = await care_hub.find_product(db, user, str(args.get("product") or ""))
+    if p is None:
+        return {"error": "not_found", "tracked": [x.name for x in await care_hub.products(db, user)],
+                "hint": "Ask which one they mean, or offer to track it."}
+    action = args.get("action")
+    if action == "new_pack":
+        await care_hub.restock(db, user, p, received_on=received, servings_total=args.get("servings_total"))
+    elif action == "servings_left":
+        left = args.get("servings_left")
+        if not isinstance(left, int) or left < 0:
+            return {"error": "need servings_left", "hint": "Ask how many are left."}
+        await care_hub.set_servings_left(db, user, p, left)
+    elif action == "change":
+        problems = await care_hub.change_product(db, user, p, servings_per_day=args.get("servings_per_day"),
+                                                 servings_total=args.get("servings_total"))
+        if problems:
+            return {"problems": problems}
+    elif action == "stop":
+        await care_hub.stop_product(db, user, p)
+        return {"status": "stopped", "name": p.name, "note": "Confirm in one short sentence; no more reminders for it."}
+    else:
+        return {"error": "bad_action"}
+    return {"status": "updated", **_product_status(user, p), **reminders}
+
+
+async def _exec_update_appointment(st: TurnState, args: dict) -> dict:
+    db, user = st.db, st.user
+    ref = str(args.get("appointment") or "").strip().lower()
+    own = [a for a in await booking.upcoming_appointments(db, user.id, statuses=("confirmed", "pending"))
+           if care_hub.short_id(a.id) == ref]
+    if not own:
+        return {"error": "not_found", "hint": "Use an id from CARE HUB 'own appointments'."}
+    appt = own[0]
+    if appt.source != "user_reported":
+        return {"error": "clinic_booking", "hint": "Aster can't change clinic bookings. Say the clinic team will help "
+                "and call request_handoff with reason booking_change."}
+    await db.execute(update(Checkin).where(Checkin.appointment_id == appt.id, Checkin.status == "scheduled")
+                     .values(status="cancelled"))
+    if args.get("action") == "cancel":
+        appt.status = "cancelled"
+        return {"status": "cancelled", "note": "Confirm in one short sentence. Remind them to cancel with the "
+                "provider too if they haven't, and to delete it from their own calendar."}
+    raw = str(args.get("start_local") or "").strip()
+    if not _LOCAL_START.match(raw):
+        return {"error": "bad_start", "hint": "start_local must be YYYY-MM-DDTHH:MM. Ask for the new date and time."}
+    start = datetime.fromisoformat(raw).replace(tzinfo=ZoneInfo(user.timezone))
+    if start <= datetime.now(ZoneInfo(user.timezone)):
+        return {"error": "in_the_past", "hint": "Check the date and time with them."}
+    appt.starts_at = start
+    reminders = bool(user.proactive_opt_in)
+    if reminders:
+        await followups.schedule_appointment_reminder(db, user, appt)
+    st.after_reply_texts.append(cal.message(appt, user, reminders))
+    return {"status": "moved", "when": f"{start:%a %b %-d, %-I:%M %p}",
+            "note": "New calendar links are sent after your message. Confirm in one short sentence and remind them to "
+                    "tell the provider if they haven't."}
 
 
 # Booking backend error code → what the model should do next

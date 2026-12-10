@@ -1,6 +1,6 @@
 # Nearby prices and My Care Hub — design (draft v0.1)
 
-Status: **H1 (nearby prices) built 2026-12-10; H2–H4 design, not implemented.** Decisions from the owner on
+Status: **H1 (nearby prices) and H2 (Care Hub data + WhatsApp) built 2026-12-10; H3–H4 design, not implemented.** Decisions from the owner on
 2026-12-10 are in §1. Two features:
 
 - **A. Nearby prices** – when Aster searches for places near the user, each result shows the price and unit price of
@@ -124,7 +124,7 @@ Its list (`app/care.py`, max 10 rows, titles ≤ 24 characters):
 
 | Row | Does |
 |---|---|
-| Open My Care Hub | Sends the private web link (§3.3) with a one-line summary: "2 upcoming visits · 2 products · 1 device" |
+| Open My Care Hub | (H3) Sends the private web link (§3.3) with a one-line summary: "2 upcoming visits · 2 products · 1 device" |
 | My Appointments | As today |
 | My Products | Text list: name, days left, reorder date; buttons Add a product / Back |
 | My Devices | Text list (demo); buttons Connect a device / Back |
@@ -138,7 +138,9 @@ Its list (`app/care.py`, max 10 rows, titles ≤ 24 characters):
 "My Care Hub: visits, products, devices".
 
 New agent tools: `track_product(name, servings_total, servings_per_day=1, received_on, reorder_url?)`,
-`update_product(product, received_on? | servings_left? | stop)`, so "I just started a 60-capsule bottle of vitamin D"
+`update_product(product, new_pack | servings_left | change (per day / pack size, servings left kept) | stop)` and
+`update_appointment(appointment, reschedule | cancel)` for appointments the user added. The context gets a
+`CARE HUB:` line with the products and own appointments and their short ids. So "I just started a 60-capsule bottle of vitamin D"
 works in chat. No doses are suggested (rule from the weight/gut decisions); Aster only counts what the user said.
 
 ### 3.2 Data
@@ -150,7 +152,8 @@ New tables (created by `create_all`; new nullable columns through the existing u
   status (active|stopped).
   Days left = servings_total / servings_per_day − days since received_on (never below 0).
   Run-out = received_on + servings_total / servings_per_day; recommended reorder = run-out − lead_days.
-  Badge: "Reorder soon" when days left ≤ lead_days, "Run out" at 0, else "On track".
+  Badge: "Reorder soon" from 3 days before the reorder date (days left ≤ lead_days + 3, as in the mock-up: 8 days
+  left → Reorder soon), "Run out" at 0, else "On track".
 - `user_devices`: id, user_id, provider_slug (pulseloop), name, connected_at, demo (always true for now).
   Demo numbers (battery, last synced, sleep/activity/recovery) are made from the user id and today's date so they
   look stable within a day.

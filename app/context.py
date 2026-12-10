@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import json
 
-from app import assessment_engine, booking, companion, journeys, memory, places, referral
+from app import assessment_engine, booking, care_hub, companion, journeys, memory, places, referral
 from app.channels import is_web_user
 from app.config import get_settings
 from app.handoff import open_handoff
@@ -80,6 +80,25 @@ def _fmt_list(items: list) -> str:
     return "; ".join(str(i) for i in items) if items else "(none)"
 
 
+async def care_hub_line(db: AsyncSession, user: User) -> str | None:
+    """What the user tracks in My Care Hub, with the short ids the product and appointment tools take."""
+    tz = ZoneInfo(user.timezone)
+    parts = []
+    items = await care_hub.products(db, user)
+    if items:
+        parts.append("products: " + "; ".join(
+            f"[{care_hub.short_id(p.id)}] {p.name} – {care_hub.supply(p, care_hub.today(user))['days_left']} days left"
+            for p in items))
+    own = [a for a in await booking.upcoming_appointments(db, user.id) if a.source == "user_reported"]
+    if own:
+        parts.append("own appointments: " + "; ".join(
+            f"[{care_hub.short_id(a.id)}] {a.service} with {a.provider_name} {booking.fmt_slot(a.starts_at.astimezone(tz))}"
+            for a in own))
+    if await care_hub.devices(db, user):
+        parts.append("devices: PulseLoop tracker (demo data only)")
+    return "CARE HUB: " + " | ".join(parts) if parts else None
+
+
 async def build_context_block(
     db: AsyncSession, user: User, journey: Journey | None, checkin: Checkin | None, rule_negated: list[str],
     returning: bool = False,
@@ -100,6 +119,9 @@ async def build_context_block(
     declined = await referral.declined_needs(db, user)
     if declined:
         lines.append(f"REFERRALS: they said no to options for {', '.join(declined)} – don't offer these again")
+    hub = await care_hub_line(db, user)
+    if hub:
+        lines.append(hub)
     handoff = await open_handoff(db, user.id)
     if handoff:
         lines.append(f"OPEN HANDOFF: {handoff.urgency} ({handoff.reason}) – the team has already been alerted")
