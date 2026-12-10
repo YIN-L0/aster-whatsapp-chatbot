@@ -38,6 +38,8 @@ NEEDS = {
     "s_iv_therapy": "IV and vitamin injections",
     "s_hormone_health": "Hormone and wellness consultation",
     "s_primary_care": "Primary care",
+    "s_wearable": "Wearable health tracker",
+    "s_supplement": "Supplements",
 }
 
 
@@ -58,6 +60,11 @@ def neutral_options() -> dict[str, str]:
 
 def get(slug: str | None) -> dict | None:
     return catalog().get(slug) if slug else None
+
+
+def opening_list() -> list[dict]:
+    """Providers a new user can pick as one they've already used, in list order."""
+    return sorted((p for p in catalog().values() if p.get("opening_list")), key=lambda p: p["opening_list"])
 
 
 _ENTRY_CODE = re.compile(r"\s*(?:\(|\[|\bref[:=]\s*)([A-Za-z][\w-]{1,15})(?:\)|\]|\b)")

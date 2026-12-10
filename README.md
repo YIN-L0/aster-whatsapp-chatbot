@@ -52,7 +52,7 @@ commands or buttons; progress lives in its own tables, so switching loses nothin
 ```
 WhatsApp → /webhooks/whatsapp (verify signature, dedupe, store) → 200
         → background: entry source (provider code / ad / ?src=) → buttons → menu & modes → commands
-        → safety rules (emergency = fixed reply, no LLM) → onboarding (consent → "Essence client?" once)
+        → safety rules (emergency = fixed reply, no LLM) → onboarding (consent → "used any of our partners?" list once)
         → agent: shared core prompt + module rules; tools of the active mode only (+ switch_mode)
              companion: set_goal, record_profile_facts, skip_question, pause_assessment, get_plan_inputs, generate_plan
              post_treatment: search_knowledge, propose_journey, record_recovery_update, check_availability, book_appointment …

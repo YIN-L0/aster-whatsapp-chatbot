@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models import Appointment, User
+from app.models import Appointment, User, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -222,11 +222,13 @@ def api_adapter() -> ApiBookingAdapter | None:
     return ApiBookingAdapter(s.booking_api_url, s.booking_api_key, s.clinic_timezone)
 
 
-async def upcoming_appointments(db: AsyncSession, user_id: uuid.UUID) -> list[Appointment]:
+async def upcoming_appointments(
+    db: AsyncSession, user_id: uuid.UUID, statuses: tuple[str, ...] = ("confirmed",)
+) -> list[Appointment]:
     return list(
         await db.scalars(
             select(Appointment)
-            .where(Appointment.user_id == user_id, Appointment.status == "confirmed")
+            .where(Appointment.user_id == user_id, Appointment.status.in_(statuses), Appointment.starts_at >= utcnow())
             .order_by(Appointment.starts_at)
         )
     )

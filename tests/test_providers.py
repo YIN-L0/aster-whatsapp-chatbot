@@ -9,7 +9,8 @@ def _fake(slug, name, modes, state=None):
 
 
 def test_catalog_files_are_valid_and_have_no_checkout_links():
-    assert set(providers.catalog()) == {"essence", "helix_harvest"}
+    assert set(providers.catalog()) == {"essence", "helix_harvest", "strideline", "pulseloop", "brightwell"}
+    assert [p["slug"] for p in providers.opening_list()] == ["essence", "strideline", "pulseloop", "brightwell"]
     for p in providers.catalog().values():
         assert p["relationship"]["disclosure"].startswith("Aster partners with")
         assert all(s["need"] in providers.NEEDS for s in p["services"]), p["slug"]
@@ -63,3 +64,26 @@ def test_limited_evidence_note_and_disclosure_travel_with_the_option():
 def test_unknown_need_and_banned_terms():
     assert providers.match("s_spaceflight")["error"] == "unknown_need"
     assert {"Essence", "HelixVit", "Helix & Harvest"} <= set(providers.banned_plan_terms())
+
+
+def test_new_partners_match_their_need_and_supplements_respect_caution():
+    assert providers.match("s_wearable")["options"][0]["name"] == "PulseLoop"
+    assert providers.match("s_supplement")["options"][0]["name"] == "Brightwell Supplements"
+    assert providers.match("s_supplement", caution=True)["options"] == []
+    assert providers.match("s_supplement", age=16)["options"] == []
+    assert "Strideline Coaching" in [o["name"] for o in providers.match("s_fitness")["options"]]
+    assert providers.find_entry("I weigh 70 kg (BW)") is None
+
+
+async def test_supplements_are_never_offered_and_only_shown_when_asked_about():
+    from app import referral
+    from app.db import session_scope
+    from app.models import User
+
+    async with session_scope() as db:
+        user = User(wa_id="15550007777")
+        db.add(user)
+        await db.flush()
+        assert await referral.can_offer(db, user, "s_supplement") == "only_on_request"
+        assert await referral.may_show(db, user, "s_supplement", "can you recommend a coach?") == "user_has_not_asked"
+        assert await referral.may_show(db, user, "s_supplement", "which vitamins do your partners have?") is None

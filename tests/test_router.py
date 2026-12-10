@@ -44,9 +44,11 @@ async def test_direct_user_gets_the_essence_question_once_and_lands_in_the_compa
     welcome = next(m for m in channel.sent if m["type"] == "text")
     assert "personal AI longevity companion" in welcome["text"]
     triage = channel.sent[-1]
-    assert _ids(triage) == ["entry:essence", "entry:direct", "entry:skip"]
-    assert all(len(b["title"]) <= 20 for b in triage["buttons"])
-    assert triage["buttons"][1]["title"] == "No, set health goals"
+    assert triage["type"] == "list" and "any of our partners" in triage["text"] and len(triage["button"]) <= 20
+    assert _ids(triage) == ["entry:essence", "entry:strideline", "entry:pulseloop", "entry:brightwell",
+                            "entry:direct", "entry:skip"]  # the Helix demo brand is not listed
+    assert len(triage["rows"]) <= 10
+    assert all(len(r["title"]) <= 24 and len(r["description"]) <= 72 for r in triage["rows"])
 
     await handle_inbound(inbound("No, set health goals", button_id="entry:direct"))
     goals = channel.sent[-1]  # the opening and the goals in one message
@@ -80,7 +82,7 @@ async def test_other_provider_users_are_never_treated_as_essence_clients(channel
     assert await _links() == {"helix_harvest": "referred"}
 
     # Asking for treatment support without an Essence link asks first instead of switching
-    await handle_inbound(inbound("/aftercare"))
+    await handle_inbound(inbound("/treatment"))
     assert "Were you treated at Essence?" in channel.sent[-1]["text"]
     assert (await _user()).active_mode == "companion"
 
@@ -112,9 +114,24 @@ async def test_a_real_question_before_consent_is_answered_instead_of_the_triage(
 
 async def test_ice_breaker_tapped_before_consent_routes_after_consent(channel):
     set_provider(FakeProvider([]))
-    await handle_inbound(inbound("Help me with my health goals"))
+    await handle_inbound(inbound("Start My Health Journey"))
     await handle_inbound(inbound("I Agree", button_id="consent:yes"))
     assert channel.sent[-1]["type"] == "list" and channel.sent[-1]["text"].startswith("I'm Aster")
+
+
+async def test_every_configured_ice_breaker_routes_without_the_llm(channel):
+    from scripts.setup_whatsapp_commands import SETTINGS
+    from app import router
+    prompts = SETTINGS["prompts"]
+    assert len(prompts) <= 4 and all(len(p) <= 80 and p.isascii() for p in prompts)
+    assert all(p.lower() in router.ICE_BREAKERS for p in prompts)
+    await consent(channel)
+    await handle_inbound(inbound("Explore Wellness Services"))
+    assert "What kind of help" in channel.sent[-1]["text"]
+    await handle_inbound(inbound("Link My Current Service"))
+    assert channel.sent[-1]["type"] == "list" and "any of our partners" in channel.sent[-1]["text"]
+    await handle_inbound(inbound("Chat with Aster"))
+    assert channel.sent[-1]["text"] == router.CHAT_TEXT
 
 
 # ---------- menu and modes ----------
@@ -125,15 +142,9 @@ async def test_menu_rows_depend_on_the_user_and_fit_whatsapp_limits(channel):
     await handle_inbound(inbound("MENU"))
     menu = channel.sent[-1]
     assert menu["type"] == "list" and menu["button"] == "Your Longevity Hub"
-    assert _ids(menu) == ["menu:goals", "menu:plan", "mode:post_treatment", "menu:services", "menu:human",
-                          "menu:privacy"]
+    assert _ids(menu) == ["menu:goals", "menu:plan", "menu:care", "menu:services", "menu:human", "menu:privacy"]
     assert all(len(r["title"]) <= 24 and len(r["description"]) <= 72 for r in menu["rows"])
 
-    # My Care & Follow-ups doesn't name Essence, so without a clinic link it asks before switching
-    await handle_inbound(inbound("My Care & Follow-ups", button_id="mode:post_treatment"))
-    assert _ids(channel.sent[-1]) == ["entry:essence", "mode:companion"] and await _links() == {}
-    await handle_inbound(inbound("Yes, Essence client", button_id="entry:essence"))
-    assert await _links() == {"essence": "self_reported"}
 
 
 async def test_menu_before_consent_shows_onboarding_not_the_menu(channel):
@@ -152,7 +163,7 @@ async def test_switching_modes_keeps_assessment_progress(channel):
                                    asked_slots=["body_measures", "age"], skipped_slots=["sex"]))
     await handle_inbound(inbound("My health goals", button_id="mode:companion"))
     assert "Last time we were working on *Lose weight*" in channel.sent[-1]["text"]
-    await handle_inbound(inbound("/aftercare"))
+    await handle_inbound(inbound("/treatment"))
     assert (await _user()).active_mode == "post_treatment"
     await handle_inbound(inbound("MENU"))
     assert [r["title"] for r in channel.sent[-1]["rows"][:2]] == ["Continue My Assessment", "Set Up a Goal"]
@@ -238,6 +249,62 @@ async def test_human_in_treatment_mode_goes_to_essence(channel):
     assert "Essence team" in channel.sent[-1]["text"]
     async with session_scope() as db:
         assert (await db.scalar(select(Handoff))).team == "essence"
+
+
+# ---------- partners and My Care ----------
+
+
+async def test_picking_another_partner_remembers_it_and_shows_the_goals(channel):
+    await consent(channel)
+    await handle_inbound(inbound("PulseLoop", button_id="entry:pulseloop"))
+    goals = channel.sent[-1]
+    assert goals["type"] == "list" and goals["text"].startswith("Thanks – good to know you use PulseLoop.")
+    assert await _links() == {"pulseloop": "self_reported"}
+    user = await _user()
+    assert (user.entry_source, user.active_mode) == ("pulseloop", "companion")
+
+
+async def test_a_new_partner_link_code_is_welcomed(channel):
+    await consent(channel, first="Hi Aster (SLC)")
+    assert "Welcome from Strideline Coaching" in channel.sent[-1]["text"]
+    assert await _links() == {"strideline": "referred"}
+
+
+async def test_my_care_opens_for_everyone_and_asks_about_the_clinic_only_when_needed(channel):
+    await consent(channel)
+    for way in (inbound("My Care & Follow-ups", button_id="menu:care"), inbound("/aftercare")):
+        await handle_inbound(way)
+        menu = channel.sent[-1]
+        assert menu["type"] == "list" and len(menu["button"]) <= 20
+        assert _ids(menu) == ["care:appointments", "care:book", "care:treatment", "care:reminders", "care:change",
+                              "menu:open"]
+        assert all(len(r["title"]) <= 24 and len(r["description"]) <= 72 for r in menu["rows"])
+    await handle_inbound(inbound("My Appointments", button_id="care:appointments"))
+    assert "don't see any upcoming appointments" in channel.sent[-1]["text"]
+    assert _ids(channel.sent[-1]) == ["care:book", "menu:care"]
+    await handle_inbound(inbound("My Reminders", button_id="care:reminders"))
+    assert "don't have any check-ins" in channel.sent[-1]["text"]
+    await handle_inbound(inbound("Change or Cancel", button_id="care:change"))
+    assert "don't see any upcoming appointments" in channel.sent[-1]["text"]
+    assert await _links() == {} and (await _user()).active_mode == "none"
+    async with session_scope() as db:
+        assert await db.scalar(select(Handoff)) is None
+
+    await handle_inbound(inbound("Book an Appointment", button_id="care:book"))
+    ask = channel.sent[-1]
+    assert _ids(ask) == ["entry:essence:book", "mode:companion"] and await _links() == {}
+    assert all(len(b["title"]) <= 20 for b in ask["buttons"])
+    await handle_inbound(inbound("Yes, Essence client", button_id="entry:essence:book"))
+    assert channel.sent[-1]["text"].startswith("What would you like to book")  # straight to what they tapped
+    assert await _links() == {"essence": "self_reported"} and (await _user()).active_mode == "post_treatment"
+
+
+async def test_yes_after_tapping_treatment_goes_straight_to_the_treatment_question(channel):
+    await consent(channel)
+    await handle_inbound(inbound("My Treatment & Recovery", button_id="care:treatment"))
+    assert _ids(channel.sent[-1]) == ["entry:essence:treatment", "mode:companion"]
+    await handle_inbound(inbound("Yes, Essence client", button_id="entry:essence:treatment"))
+    assert "Which treatment did you have at Essence" in channel.sent[-1]["text"]
 
 
 # ---------- returning users ----------

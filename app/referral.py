@@ -2,6 +2,7 @@
 
 - Aster may *offer* options for a need at most once per 30 days, and never again within 30 days of a "no".
 - Aster may *show* options only when the user asked for help / a service in this turn, or accepted an offer.
+- Supplements are never offered; options are shown only when the user's message is about supplements.
 - Every offer, answer and list of options shown is logged in referral_offers.
 """
 
@@ -22,6 +23,9 @@ ASK = re.compile(
     r"trainer|doctor|clinic(ian)?|service|provider|program|options?|where (can|do|should) i|who (can|could|should)|"
     r"find (a|an|me|someone)|book|appointment|consult\w*|therapist|med ?spa|partner)\b", re.I)
 
+SUPPLEMENT = "s_supplement"
+SUPPLEMENT_ASK = re.compile(r"\b(supplements?|vitamins?|probiotics?|protein powder)\b", re.I)
+
 
 async def _rows(db: AsyncSession, user: User, need: str | None = None) -> list[ReferralOffer]:
     q = select(ReferralOffer).where(ReferralOffer.user_id == user.id, ReferralOffer.created_at > utcnow() - COOLDOWN)
@@ -36,6 +40,8 @@ async def declined_needs(db: AsyncSession, user: User) -> list[str]:
 
 async def can_offer(db: AsyncSession, user: User, need: str) -> str | None:
     """None if Aster may ask "Would you like some options?", else why not."""
+    if need == SUPPLEMENT:
+        return "only_on_request"
     rows = await _rows(db, user, need)
     if any(r.status == "declined" for r in rows):
         return "declined_recently"
@@ -46,6 +52,8 @@ async def can_offer(db: AsyncSession, user: User, need: str) -> str | None:
 
 async def may_show(db: AsyncSession, user: User, need: str, user_text: str) -> str | None:
     """None if options may be shown now, else why not. Asking explicitly overrides an earlier "no"."""
+    if need == SUPPLEMENT:
+        return None if SUPPLEMENT_ASK.search(user_text or "") else "user_has_not_asked"
     if ASK.search(user_text or ""):
         return None
     recent = [r for r in await _rows(db, user) if r.need in (need, ANY_NEED) and r.status == "accepted"

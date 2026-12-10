@@ -6,6 +6,8 @@ name: Essence Aesthetics & Wellness
 aliases: [Essence]  # names a plan must never contain
 # Codes in a provider's QR / wa.me link text, e.g. "Hi Aster (ESS)" or "ref:ESS" (docs/COMPANION_REDESIGN.md §6.1)
 entry_codes: [ESS]
+short_name: Essence Aesthetics  # list rows allow 24 characters
+opening_list: 1  # position in the "have you used any of our partners?" list new users get
 kind: Med spa and wellness clinic
 relationship:
   type: partner

@@ -6,7 +6,7 @@ slash commands (shown when the user types "/"), ice breakers (shown on an empty 
     .venv/bin/python -m scripts.setup_whatsapp_commands --show     # read the current settings
 
 Commands arrive as normal text ("/hub") and are handled by app.router. Ice breaker texts must match
-app.router.ICE_BREAKERS (except "What is Aster?", which the agent answers).
+app.router.ICE_BREAKERS.
 """
 
 import argparse
@@ -28,7 +28,7 @@ SETTINGS = {
         {"command_name": "privacy", "command_description": "Manage your data and preferences"},
     ],
     # Up to 4, max 80 characters, no emoji
-    "prompts": ["Help me with my health goals", "Questions after my treatment", "What is Aster?"],
+    "prompts": ["Start My Health Journey", "Explore Wellness Services", "Link My Current Service", "Chat with Aster"],
 }
 
 

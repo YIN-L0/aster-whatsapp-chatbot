@@ -21,7 +21,7 @@ IMPROVE_FLAGS = {"sugary_drinks", "large_portions", "low_plants", "low_protein",
                  "frequent_alcohol", "late_night"}
 CONCERN_FLAGS = {"restrictive", "meal_skipping_fatigue"}
 # Not offered for restrictive or disordered eating, minors or pregnancy
-CAUTION_BLOCKED_SERVICES = {"s_medical_weight", "s_glp1_program", "s_medspa", "s_fitness", "s_dna_test"}
+CAUTION_BLOCKED_SERVICES = {"s_medical_weight", "s_glp1_program", "s_medspa", "s_fitness", "s_dna_test", "s_supplement"}
 GRADE_ORDER = {"A": 0, "B": 1, "C": 2, "X": 3}
 
 

@@ -89,7 +89,7 @@ async def render(db: AsyncSession, key: str) -> str:
             f"<h5>Handoffs to staff</h5>{hhtml or '<p class=muted>None</p>'}"
             f"<h5>Agent runs</h5><table><tr><th>When</th><th>Kind</th><th>Risk</th><th>Tools</th><th>Reply</th><th>LLM</th>"
             f"<th>Post-check</th></tr>{rhtml}</table></div>"
-            f"<div><h5>Conversation</h5><div class=chat>{mhtml}</div></div></div></section>"
+            f"<div><h5>Conversation</h5><div class=chat data-u={u.id}>{mhtml}</div></div></div></section>"
         )
     return (PAGE.replace("{{SPEED}}", await _reply_speed(db))
             .replace("{{CARDS}}", "".join(cards) or "<p class=muted>No conversations yet.</p>"))
@@ -146,7 +146,7 @@ async def _reply_speed(db: AsyncSession) -> str:
 
 
 PAGE = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Aster Demo Console</title><meta http-equiv=refresh content=5>
+<title>Aster Demo Console</title>
 <style>
 :root{--bg:#faf7f5;--card:#fff;--ink:#2b2420;--muted:#8a7f78;--line:#eee5df;--accent:#c06c84;--in:#fff;--out:#fde8ee}
 @media (prefers-color-scheme:dark){:root{--bg:#1b1816;--card:#25211e;--ink:#f1e9e4;--muted:#a59a92;--line:#3a332e;--in:#2f2a26;--out:#4a2a35}}
@@ -162,5 +162,23 @@ td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}ul{mar
 .r1{background:#dff3e4;color:#1d5e33}.trend.worsening{color:#c0392b;font-weight:600}.trend.improving,.trend.resolved{color:#2e8b57}
 .chat{display:flex;flex-direction:column-reverse;gap:6px;max-height:640px;overflow:auto}.msg{padding:8px 10px;border-radius:10px;white-space:pre-wrap;max-width:90%;border:1px solid var(--line)}
 .msg.in{background:var(--in);align-self:flex-start}.msg.out{background:var(--out);align-self:flex-end}pre{white-space:pre-wrap;font-size:12px}
-</style></head><body><header><b>Aster</b> demo console · Essence Aesthetics & Wellness · <span class=muted>simulated data only · refreshes every 5s</span><br><span class=muted>{{SPEED}}</span></header>
-<main>{{CARDS}}</main></body></html>"""
+</style></head><body><header><b>Aster</b> demo console · Essence Aesthetics & Wellness · <span class=muted>simulated data only</span> <button onclick="location.reload()">Refresh</button><br><span class=muted>{{SPEED}}</span></header>
+<main>{{CARDS}}</main>
+<script>
+// Keep each conversation where the reader left it across a manual refresh.
+// The list is column-reverse, so scrollTop runs from -(max) at the top to 0 at the newest message;
+// we store the distance from the top so new messages arriving don't move what you were reading.
+const K = "aster-demo-chat-scroll";
+const saved = JSON.parse(sessionStorage.getItem(K) || "{}");
+document.querySelectorAll(".chat[data-u]").forEach(c => {
+  const fromTop = saved[c.dataset.u];
+  if (fromTop !== undefined) c.scrollTop = fromTop - (c.scrollHeight - c.clientHeight);
+});
+addEventListener("pagehide", () => {
+  const out = {};
+  document.querySelectorAll(".chat[data-u]").forEach(c => {
+    out[c.dataset.u] = c.scrollTop + c.scrollHeight - c.clientHeight;
+  });
+  sessionStorage.setItem(K, JSON.stringify(out));
+});
+</script></body></html>"""

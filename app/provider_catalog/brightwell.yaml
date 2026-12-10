@@ -1,0 +1,20 @@
+# FICTIONAL DEMO PROVIDER – Brightwell Supplements is made up. Contact details, price and coverage are placeholders.
+slug: brightwell
+name: Brightwell Supplements
+aliases: [Brightwell]  # names a plan must never contain
+# Codes in a provider's QR / wa.me link text, e.g. "Hi Aster (ESS)" or "ref:ESS" (docs/COMPANION_REDESIGN.md §6.1)
+entry_codes: [BRW]
+opening_list: 4  # position in the "have you used any of our partners?" list new users get
+kind: Supplement brand
+relationship:
+  type: partner
+  disclosure: "Aster partners with Brightwell Supplements. This is an option, not a medical recommendation."
+modes: [virtual]
+locations: [{country: US}]
+age_min: 18
+contact: {phone: "(463) 555-0133", email: hello@brightwell.example, website: "https://www.brightwell.example"}
+booking: contact
+services:
+  - {need: s_supplement, label: Supplements, price_text: "see the provider",
+     about: "Dietary supplements.",
+     note: "Check with your doctor or pharmacist before starting any supplement."}

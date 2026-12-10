@@ -122,10 +122,15 @@ already has one agent loop with tool filtering (`allow_tools`), so mode routing 
 1. Commands configured once via a setup script: `/menu`, `/companion`, `/aftercare`, `/plan`, `/human`.
 2. Typed keywords work too: `MENU`, `HOME`, `SWITCH`.
 3. `MENU` sends a **list message**, "Your Longevity Hub" (docs/menu_v2.png):
-   `Continue My Assessment` (or `My Health Goals`) · `My Longevity Plan` · `My Care & Follow-ups` (asks for the
-   clinic first without a provider link) · `Explore Health Services` · `Connect with a Care Team` ·
-   `Privacy & Settings`. Row titles are cut at 24 characters, so "Continue My Health Assessment" is shortened.
-4. Ice breakers on first open: "Help me with my health goals", "Questions after my treatment", "What is Aster?".
+   `Continue My Assessment` (or `My Health Goals`) · `My Longevity Plan` · `My Care & Follow-ups` ·
+   `Explore Health Services` · `Connect with a Care Team` · `Privacy & Settings`. Row titles are cut at 24
+   characters, so "Continue My Health Assessment" is shortened.
+   `My Care & Follow-ups` (also `/aftercare`) opens a second list for everyone (`app/care.py`): `My Appointments`
+   (upcoming only) · `Book an Appointment` · `My Treatment & Recovery` · `My Reminders` · `Change or Cancel` (alerts
+   the clinic team; Aster can't change bookings itself) · `Back to Hub`. Only booking and treatment support need an
+   Essence link: without one Aster asks, and "Yes" carries on to what was tapped.
+4. Ice breakers on first open: "Start My Health Journey" (goal list), "Explore Wellness Services" (services question),
+   "Link My Current Service" (partner list), "Chat with Aster" (open question). They route after consent.
 5. Contextual buttons at natural transitions only (end of a check-in, plan delivered), e.g.
    `[Health goals] [Menu]` — never appended to every message.
 6. The agent can also switch on intent with `switch_mode` ("actually, a question about my filler…").
@@ -134,9 +139,10 @@ already has one agent loop with tool filtering (`allow_tools`), so mode routing 
 Switching only changes `users.active_mode`; assessment progress, plan and journeys live in their own tables, so
 nothing is lost.
 
-**Button label limits.** The requested labels are too long for WhatsApp (20 chars). Proposed:
-body text "Have you had care or treatment at Essence before?" + buttons
-`Yes, Essence client` · `No, my health goals` · `Skip for now`.
+**Opening question.** More partners than WhatsApp's 3 reply buttons, so it is a single-select list: "Have you used
+any of our partners before?" with one row per provider that has `opening_list` in its catalog file (Essence,
+Strideline Coaching, PulseLoop, Brightwell Supplements; not the Helix & Harvest demo brand), then `None of these` and
+`Skip for now`. At most 8 providers fit.
 
 ## 6. State design
 
@@ -146,17 +152,18 @@ body text "Have you had care or treatment at Essence before?" + buttons
 new ──welcome+consent──▶ consent_pending ──I Agree──▶ active ──▶ entry resolved? ──yes──▶ route by source
                                │ Not now                          │ no
                                ▼                                  ▼
-                           declined                    entry triage (3 buttons) ──▶ route
+                           declined                    entry triage (partner list) ──▶ route
 ```
 
 | Source | How it is known | First step after consent |
 |---|---|---|
 | Essence | provider QR / link with a prefilled code (`wa.me/<n>?text=Hi Aster (ESS)`), CTWA `referral` field, web chat `?src=essence` | provider link `essence/referred` → "Is this about a recent treatment, or something else?" `[My treatment] [Health goals]` |
 | Other provider (Helix…) | same, with its code | provider link for *that* provider; companion with that provider's focus (e.g. nutrition); **never** asked the Essence question |
-| Direct | no code | entry triage buttons |
+| Direct | no code | partner list |
 | Returning | user has consent + history | resume (§7) — no triage |
 
-"Yes, Essence client" creates a `self_reported` link. Optional, consent-gated record lookup: "Want me to look up
+Picking a partner creates a `self_reported` link: Essence then offers `[My treatment] [My health goals]`, other
+partners go to the goal list. Optional, consent-gated record lookup: "Want me to look up
 your Essence visits so you don't have to type them?" `[Yes, look them up] [I'll tell you]` → `appointments_for(phone)`
 → proposed journey with the existing confirm buttons. Being an Essence client never forces post-treatment mode.
 

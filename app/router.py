@@ -10,27 +10,28 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import journeys, memory, outbound, providers, referral
+from app import care, journeys, memory, outbound, providers, referral
 from app.channels import Button, ListRow
 from app.companion import goal_spec
 from app.config import get_settings
 from app.handoff import create_handoff
 from app.models import Appointment, CompanionAssessment, Handoff, Journey, Message, Plan, ProviderLink, ReferralOffer, User, utcnow
 
-PREFIXES = ("entry:", "menu:", "mode:", "invite:", "ref:")  # ref:yes is turned into text for the agent first
+PREFIXES = ("entry:", "menu:", "mode:", "invite:", "ref:", "care:")  # ref:yes is turned into text for the agent first
 # HUB is the word users are shown; MENU and the rest still work (older messages and habits say MENU)
 HUB_WORDS = {"HUB", "/HUB", "MENU", "/MENU", "HOME", "SWITCH", "BACK", "GO BACK"}
-SLASH = {"/companion": "mode:companion", "/aftercare": "mode:post_treatment", "/treatment": "mode:post_treatment",
+SLASH = {"/companion": "mode:companion", "/aftercare": "menu:care", "/treatment": "mode:post_treatment",
          "/goals": "menu:goals", "/plan": "menu:plan", "/services": "menu:services", "/human": "menu:human", "/privacy": "menu:privacy"}
 # WhatsApp ice breakers (shown on an empty chat) arrive as plain text: route them like the matching button.
-# Keep in sync with scripts/setup_whatsapp_commands.py. "What is Aster?" is left to the agent.
-ICE_BREAKERS = {"help me with my health goals": "mode:companion", "questions after my treatment": "mode:post_treatment"}
+# Keep in sync with scripts/setup_whatsapp_commands.py. The last two are the older ice breakers, still understood.
+ICE_BREAKERS = {"start my health journey": "mode:companion", "explore wellness services": "menu:services",
+                "link my current service": "menu:link", "chat with aster": "menu:chat",
+                "help me with my health goals": "mode:companion", "questions after my treatment": "mode:post_treatment"}
+CHAT_TEXT = "Sure! I'm here to chat – what's on your mind?"
 GREETING = re.compile(r"^\s*(hi+|hello|hey|hiya|yo|good (morning|afternoon|evening))( aster)?[\s!.,💛👋🙂]*$", re.I)
 
-TRIAGE_TEXT = ("One quick question so I can help in the right way: have you had care or treatment at "
-               "*Essence Aesthetics & Wellness* before?")
-TRIAGE_BUTTONS = [Button("entry:essence", "Yes, Essence client"), Button("entry:direct", "No, set health goals"),
-                  Button("entry:skip", "Skip for now")]
+TRIAGE_TEXT = "One quick question so I can help in the right way: have you used any of our partners before?"
+TRIAGE_LIST_BUTTON = "Choose one"
 START_BUTTONS = [Button("mode:post_treatment", "My treatment"), Button("mode:companion", "My health goals")]
 COMPANION_INTRO = (
     "I'm Aster, here to help you understand your health, create a personalized longevity plan, and connect you with "
@@ -115,7 +116,14 @@ async def after_consent(db: AsyncSession, user: User) -> None:
         name = providers.get(user.entry_source)["name"]
         await send_goal_list(db, user, f"Welcome from {name}! 🌿\n\n{COMPANION_INTRO}\n\n{HUB_HINT}")
     else:
-        await outbound.send_buttons(db, user, TRIAGE_TEXT, TRIAGE_BUTTONS)
+        await send_partner_list(db, user)
+
+
+async def send_partner_list(db: AsyncSession, user: User) -> None:
+    rows = [ListRow(f"entry:{p['slug']}", p.get("short_name", p["name"]), p["kind"]) for p in providers.opening_list()]
+    rows += [ListRow("entry:direct", "None of these", "Set up your own health goals"),
+             ListRow("entry:skip", "Skip for now", "Just tell me what's on your mind")]
+    await outbound.send_list(db, user, TRIAGE_TEXT, TRIAGE_LIST_BUTTON, rows)
 
 
 # ---------- menu and modes ----------
@@ -159,11 +167,11 @@ async def send_menu(db: AsyncSession, user: User) -> None:
     else:
         rows = [ListRow("menu:goals", "Set Up a Goal", here("companion") + "Choose a health goal and get a "
                         "personalized assessment")]
-    # Without a clinic link, My Care asks which clinic first (enter_post_treatment) – the title doesn't name Essence
+    # My Care is open to everyone; booking and treatment support ask about the clinic first (enter_post_treatment)
     rows += [
         ListRow("menu:plan", "My Longevity Plan", "View your personalized health goals and next steps"),
-        ListRow("mode:post_treatment", "My Care & Follow-ups",
-                here("post_treatment") + "Treatment support, check-ins and ongoing care"),
+        ListRow("menu:care", "My Care & Follow-ups",
+                here("post_treatment") + "Appointments, treatment support and reminders"),
         ListRow("menu:services", "Explore Health Services", "Discover relevant providers and services"),
         ListRow("menu:human", "Connect with a Care Team", "Request support from a real person"),
         ListRow("menu:privacy", "Privacy & Settings", "Manage your data and preferences"),
@@ -209,17 +217,30 @@ async def enter_companion(db: AsyncSession, user: User) -> None:
         await send_goal_list(db, user)
 
 
-async def enter_post_treatment(db: AsyncSession, user: User) -> None:
+CLINIC_QUESTIONS = {  # asked before switching when there is no Essence link, by what the user tapped
+    "treatment": "Treatment support is for clients of our partner clinics – right now that's Essence Aesthetics "
+                 "& Wellness. Were you treated at Essence?",
+    "book": "Booking in chat is for clients of our partner clinics – right now that's Essence Aesthetics & Wellness. "
+            "Are you an Essence client?",
+}
+BOOK_TEXT = ("What would you like to book at Essence, and which day suits you? For example: \"A consultation next "
+             "Tuesday\".")
+
+
+async def enter_post_treatment(db: AsyncSession, user: User, then: str = "treatment") -> None:
+    """then: what the user is after – "treatment" (recovery and aftercare) or "book" (a new appointment)."""
     if "essence" not in await provider_links(db, user):
-        # Post-treatment support needs a clinic; don't switch until we know which one.
+        # Both need a clinic; don't switch until we know which one. "Yes" carries on to what they tapped.
         await outbound.send_buttons(
-            db, user, "Treatment support is for clients of our partner clinics – right now that's Essence Aesthetics "
-            "& Wellness. Were you treated at Essence?",
-            [Button("entry:essence", "Yes, Essence client"), Button("mode:companion", "No, set health goals")],
+            db, user, CLINIC_QUESTIONS[then],
+            [Button(f"entry:essence:{then}", "Yes, Essence client"), Button("mode:companion", "No, set health goals")],
         )
         return
     user.active_mode, user.mode_chosen_at = "post_treatment", utcnow()
     await memory.pause_open_assessment(db, user)
+    if then == "book":
+        await outbound.send_text(db, user, BOOK_TEXT, sender="aster_system")
+        return
     journey = await journeys.get_primary_journey(db, user.id)
     if journey:
         text = (f"Your last recorded treatment is *{journey.treatment_label_raw}* on {journey.treatment_date:%b %-d} "
@@ -312,6 +333,9 @@ async def handle(db: AsyncSession, user: User, button_id: str | None, text: str)
         await add_link(db, user, "essence", "self_reported", "user_button")
         await outbound.send_buttons(db, user, "Thanks! Being an Essence client doesn't mean we only talk about "
                                     "treatments. What would you like to start with?", START_BUTTONS)
+    elif action in ("entry:essence:treatment", "entry:essence:book"):
+        await add_link(db, user, "essence", "self_reported", "user_button")
+        await enter_post_treatment(db, user, action.rsplit(":", 1)[1])
     elif action == "entry:direct":
         if user.entry_source in (None, "unknown", "skipped"):
             user.entry_source = "direct"
@@ -320,6 +344,13 @@ async def handle(db: AsyncSession, user: User, button_id: str | None, text: str)
         user.entry_source = "skipped"
         await outbound.send_text(db, user, "No problem! Just tell me what's on your mind.", sender="aster_system")
         await send_menu(db, user)
+    elif action.startswith("entry:") and providers.get(action.removeprefix("entry:")):
+        # Another partner they've used: remember it, then on to their health goals
+        slug = action.removeprefix("entry:")
+        await add_link(db, user, slug, "self_reported", "user_button")
+        user.active_mode, user.mode_chosen_at = "companion", utcnow()
+        await send_goal_list(db, user, f"Thanks – good to know you use {providers.get(slug)['name']}.\n\n"
+                                       f"{FIRST_GOALS_TEXT}")
     elif action == "mode:companion":
         await enter_companion(db, user)
     elif action == "menu:goals":
@@ -329,6 +360,18 @@ async def handle(db: AsyncSession, user: User, button_id: str | None, text: str)
         await send_goal_list(db, user, FIRST_GOALS_TEXT if first_time else GOALS_TEXT)
     elif action == "mode:post_treatment":
         await enter_post_treatment(db, user)
+    elif action == "menu:care":
+        await care.send_menu(db, user)
+    elif action == "care:treatment":
+        await enter_post_treatment(db, user)
+    elif action == "care:book":
+        await enter_post_treatment(db, user, "book")
+    elif action == "care:appointments":
+        await care.send_appointments(db, user, await provider_links(db, user))
+    elif action == "care:reminders":
+        await care.send_reminders(db, user)
+    elif action == "care:change":
+        await care.request_change(db, user, await provider_links(db, user))
     elif action == "menu:plan":
         await send_plan(db, user)
     elif action == "menu:services":
@@ -346,6 +389,10 @@ async def handle(db: AsyncSession, user: User, button_id: str | None, text: str)
         await share_with_provider(db, user, slug, need)
     elif action == "ref:noshare":
         await outbound.send_text(db, user, "Okay – nothing was shared.", sender="aster_system")
+    elif action == "menu:link":  # "Link My Current Service": which partner they already use
+        await send_partner_list(db, user)
+    elif action == "menu:chat":  # "Chat with Aster": no menu, just an open question
+        await outbound.send_text(db, user, CHAT_TEXT, sender="aster_system")
     elif action == "menu:human":
         await request_person(db, user)
     elif action == "invite:no":

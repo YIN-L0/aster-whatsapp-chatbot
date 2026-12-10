@@ -1,7 +1,7 @@
 # Aster Demo Run-sheet
 
 **Setup on screen:** your phone with WhatsApp (patient), a laptop with the Demo Console
-(`https://<render-domain>/demo?key=<ADMIN_TOKEN>`, refreshes every 5 s), and optionally a second phone as the
+(`https://<render-domain>/demo?key=<ADMIN_TOKEN>`; press Refresh to update), and optionally a second phone as the
 "clinic staff" number.
 
 **Before the meeting (15 min):**
@@ -40,7 +40,8 @@ independent health & longevity companion; Part B shows the Essence post-treatmen
 ## A2. Leaving and coming back (1 min)
 - Mid-assessment, type **HUB** → **Your Longevity Hub**: **Continue My Assessment** is at the top, then **Set Up a
   Goal**, which opens the goal list again with each goal's status (✅ plan ready, ⏸ in progress). **My Care &
-  Follow-ups** first asks a non-client which clinic treated them. Switch modes and back: nothing is lost.
+  Follow-ups** opens appointments, booking, treatment support, reminders and change requests; only booking and
+  treatment support ask a non-client whether they are an Essence client. Switch modes and back: nothing is lost.
 - The next day (or after 12 h), **hi** → "Welcome back… want to pick up where we left off?"
 
 ## A3. When the user wants a professional (3 min)
@@ -64,7 +65,7 @@ care team, no plan, no assessment questions – raised by the rules in code, wha
 # Part B — Essence post-treatment support
 
 ## 0. Onboarding + clinic questions (2 min)
-1. `#reset`, then send: **Hi!** → welcome + privacy link + consent buttons → tap **I Agree** → **Yes, Essence client**
+1. `#reset`, then send: **Hi!** → welcome + privacy link + consent buttons → tap **I Agree** → **Choose one** → **Essence Aesthetics**
    → **My treatment** (or open the web chat via ⋮ → "New user – sent by Essence")
 2. **How much is Botox?** → starting prices for Botox/Dysport, taken from the website – and no booking push
 3. **Do you do CoolSculpting?** → it doesn't make anything up: CoolSculpting isn't listed; it mentions truSculpt iD / Ignite RF
