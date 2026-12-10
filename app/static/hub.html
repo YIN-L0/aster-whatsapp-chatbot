@@ -228,7 +228,7 @@
     return `<span class="badge ${cls || ""}">${esc(text)}</span>`;
   }
 
-  function serviceCard(s, i) {
+  function serviceCard(s, i, first) {
     const where = s.virtual ? "Virtual consultation" : s.location ? `📍 ${esc(s.location)}` : "";
     const site = safeUrl(s.website) ? `<p><a href="${safeUrl(s.website)}" target="_blank" rel="noopener noreferrer">Visit provider website ↗</a></p>` : "";
     const sub = [s.kind, s.provider].filter(Boolean).map(esc).join(" · ");
@@ -241,7 +241,7 @@
       <div class="top"><div class="icon">✧</div>
         <div class="title"><b>${esc(s.service)}</b><span>${sub}</span></div>${status}</div>
       <div class="rows">
-        <p><strong>${i === 0 ? "Next appointment" : "Appointment"}</strong></p>
+        <p><strong>${first ? "Next appointment" : "Appointment"}</strong></p>
         <p>${esc(s.when)}</p>
         ${where ? `<p>${where}</p>` : ""}
         ${site}
@@ -339,7 +339,12 @@
     const site = data.site_services || [];
     const visits = data.services.length + site.length;
     $("s-count").textContent = visits ? `· ${visits} upcoming` : "";
-    $("services").innerHTML = visits ? data.services.map(serviceCard).join("") + site.map(siteCard).join("")
+    // WhatsApp visits and website requests together, by date (requests without a time last)
+    const all = data.services.map((x, i) => ({start: x.start, html: (first) => serviceCard(x, i, first)}))
+      .concat(site.map((x) => ({start: x.start, html: () => siteCard(x)})));
+    const t = (x) => (x.start ? Date.parse(x.start) : Infinity);
+    all.sort((a, b) => t(a) - t(b));
+    $("services").innerHTML = visits ? all.map((x, n) => x.html(n === 0)).join("")
       : '<div class="empty">No upcoming visits. Book or add one in the chat – type HUB → My Care Hub.</div>';
     $("products").innerHTML = data.products.length ? data.products.map(productCard).join("")
       : '<div class="empty">No products yet. Add one below, or tell Aster in the chat – it counts down and reminds you before it runs out.</div>';
