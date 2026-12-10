@@ -35,6 +35,12 @@ WhatsApp bot (consent buttons, agent, safety rules, handoffs, check-ins). The �
 referral or a Helix & Harvest referral (also `?src=essence` on the link). The ☰ button next to the input sends HUB. Web-chat users have ids starting with `web`; everything
 else is unchanged. Use it to test before the WhatsApp number is set up, or as the demo fallback.
 
+## My Care Hub web page
+
+`/hub` is the user's private Care Hub page (visits, tracked products, demo device), opened from WhatsApp:
+HUB → My Care Hub → Open My Care Hub sends a link that works for 7 days (docs/CARE_HUB.md). Set
+`WHATSAPP_DISPLAY_NUMBER` so the page's Reschedule / Cancel buttons open WhatsApp with the request written.
+
 ## Deploy (Render)
 1. Push this repo to GitHub.
 2. Render → **New → Blueprint** → choose the repo (`render.yaml` creates the web service and Postgres).

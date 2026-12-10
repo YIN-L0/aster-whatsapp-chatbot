@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import booking, care_hub, outbound
+from app import booking, care_hub, outbound, providers
 from app.channels import Button, ListRow, is_web_user
 from app.handoff import create_handoff
 from app.models import Appointment, Checkin, User, UserProduct, utcnow
@@ -17,6 +17,7 @@ from app.models import Appointment, Checkin, User, UserProduct, utcnow
 MENU_TEXT = "My Care Hub – your visits, products and devices in one place. What do you need?"
 MENU_BUTTON = "My Care Hub"
 MENU_ROWS = [
+    ListRow("care:web", "Open My Care Hub", "Everything on one page – a private link"),
     ListRow("care:appointments", "My Appointments", "See your upcoming visits"),
     ListRow("care:products", "My Products", "Supplies you track and when to reorder"),
     ListRow("care:devices", "My Devices", "Your connected wearables"),
@@ -44,13 +45,25 @@ def _words(code: str) -> str:
     return code.replace("_", " ").replace("-", " ").capitalize()
 
 
+def _site(partner: dict | None) -> str | None:
+    contact = (partner or {}).get("contact", {})
+    return contact.get("website") or contact.get("booking_url")
+
+
 def _line(user: User, a: Appointment) -> dict:
+    """One upcoming visit: `text` for WhatsApp, the other fields for the Care Hub page."""
     external = a.source == "user_reported"
     what = (a.service if external else _words(a.service or a.purpose)) or "Appointment"
     note = " (awaiting clinic confirmation)" if a.status == "pending" else ""
     where = f" at {a.location}" if a.location else ""
+    partner = None if external else providers.get(a.provider_slug or "essence")
     return {"start": _local(user, a.starts_at), "text": f"{what} · {a.provider_name}{where}{note}",
-            "clinic": not external}
+            "clinic": not external, "id": a.id, "service": what, "status": a.status,
+            "provider": a.provider_name if external else (partner or {}).get("name", a.provider_name),
+            "with": None if external else a.provider_name,
+            "kind": (partner or {}).get("kind") or "Your provider", "location": a.location,
+            "website": a.website or _site(partner),
+            "minutes": a.duration_minutes}
 
 
 async def appointments(db: AsyncSession, user: User, links: dict) -> tuple[list[dict], bool]:
@@ -76,8 +89,13 @@ async def appointments(db: AsyncSession, user: User, links: dict) -> tuple[list[
                 start = start.replace(tzinfo=api.tz)
             if a["status"] in ("SCHEDULED", "PENDING") and start >= utcnow():
                 note = " (awaiting clinic confirmation)" if a["status"] == "PENDING" else ""
+                essence = providers.get("essence") or {}
                 out.append({"start": _local(user, start), "clinic": True,
-                            "text": f"{a['service']['name']} · {a['doctor']['name']}{note}"})
+                            "text": f"{a['service']['name']} · {a['doctor']['name']}{note}", "id": None,
+                            "service": a["service"]["name"], "status": "pending" if a["status"] == "PENDING" else "confirmed",
+                            "provider": essence.get("name", "Essence"), "with": a["doctor"]["name"],
+                            "kind": essence.get("kind"), "location": None,
+                            "website": _site(essence), "minutes": None})
     return sorted(out, key=lambda x: x["start"]), failed
 
 
@@ -176,3 +194,21 @@ async def restock(db: AsyncSession, user: User, ref: str) -> None:
     s = care_hub.supply(p, care_hub.today(user))
     await outbound.send_buttons(db, user, f"Great – I've restarted the countdown for *{p.name}*: {s['days_left']} days, "
                                 f"I'll remind you around {s['reorder_on']:%b %-d}.", [Button("care:products", "My products"), BACK])
+
+
+async def send_hub_link(db: AsyncSession, user: User) -> None:
+    from app import hub
+
+    link = await hub.new_link(db, user)
+    data = await hub.summary(db, user)
+    await outbound.send_buttons(
+        db, user, f"🌿 *My Care Hub* – {hub.summary_line(data)}\n\n{link}\n\n_This link is just for you – please "
+        f"don't forward it. It works for {hub.LINK_DAYS} days; tap Open My Care Hub again for a new one._", [BACK])
+
+
+async def sign_out(db: AsyncSession, user: User) -> None:
+    from app import hub
+
+    await hub.revoke_all(db, user)
+    await outbound.send_buttons(db, user, "Done – your My Care Hub links no longer work. You can get a new one from "
+                                "My Care Hub anytime.", [Button("menu:open", "Hub")])

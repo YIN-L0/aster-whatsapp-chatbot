@@ -498,7 +498,8 @@ LOCAL_TOOLS = [
                  "what": {"type": "string", "description": "short title, e.g. 'Dietitian appointment'"},
                  "start_local": {"type": "string", "description": "YYYY-MM-DDTHH:MM in the user's local time"},
                  "duration_minutes": {"type": "integer", "description": "only if they said; default 60"},
-                 "address": {"type": "string", "description": "only if they said"}},
+                 "address": {"type": "string", "description": "only if they said"},
+                 "website": {"type": "string", "description": "the provider's website, if known (e.g. from search_nearby)"}},
               "required": ["provider_name", "what", "start_local"]}),
     ToolSpec("track_product", "Start tracking a product the user uses (supplement, skincare…) so Aster counts down the "
              "supply and reminds them to reorder. Only with what they told you – never suggest products or doses.",
@@ -954,7 +955,7 @@ async def _exec_local(st: TurnState, name: str, args: dict) -> dict:
             user_id=user.id, starts_at=start, purpose="other", status="confirmed", source="user_reported",
             provider_slug="external", provider_name=str(args.get("provider_name") or "")[:120] or "your provider",
             service=str(args.get("what") or "Appointment")[:64], location=(args.get("address") or None) and
-            str(args["address"])[:200], duration_minutes=minutes if isinstance(minutes, int) and 5 <= minutes <= 600 else None)
+            str(args["address"])[:200], website=_website(args.get("website")), duration_minutes=minutes if isinstance(minutes, int) and 5 <= minutes <= 600 else None)
         db.add(appt)
         await db.flush()
         reminders = bool(user.proactive_opt_in)
@@ -971,6 +972,13 @@ async def _exec_local(st: TurnState, name: str, args: dict) -> dict:
     if name == "update_appointment":
         return await _exec_update_appointment(st, args)
     return {"error": f"unknown_tool {name}"}
+
+
+def _website(raw) -> str | None:
+    url = str(raw or "").strip()[:200]
+    if not url or " " in url:
+        return None
+    return url if url.startswith(("http://", "https://")) else "https://" + url
 
 
 def _date_arg(raw, default: date) -> date | None:

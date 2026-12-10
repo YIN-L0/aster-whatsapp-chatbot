@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     # Nearby search with prices (Claude web search, ~$0.05 a lookup). Off = the Google Maps link only.
     price_search: bool = True
     price_search_model: str = ""  # empty = ANTHROPIC_MODEL
+    # The bot's WhatsApp number (digits, with country code), for "Reschedule"/"Cancel" links on the Care Hub page
+    whatsapp_display_number: str = ""
     staff_whatsapp_numbers: str = ""  # comma separated wa_ids that receive handoff alerts
     demo_mode: bool = True
     admin_token: str = "admin-key"

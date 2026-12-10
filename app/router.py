@@ -47,7 +47,8 @@ PRIVACY_TEXT = (
     "• *DELETE MY DATA* asks the team to delete everything Aster has stored about you.\n"
     "• Aster never sends you marketing messages unless you ask for them.\n"
     "• Partner providers (like clinics) only see what you choose to share with them.\n"
-    "• 📍 If you share your location, Aster keeps only your ZIP code / city – never the exact spot.\n\n"
+    "• 📍 If you share your location, Aster keeps only your ZIP code / city – never the exact spot.\n"
+    "• 🔗 *Sign out of Hub* turns off your private My Care Hub web links.\n\n"
     "Privacy Policy: {url}"
 )
 
@@ -372,6 +373,10 @@ async def handle(db: AsyncSession, user: User, button_id: str | None, text: str)
         await care.send_reminders(db, user)
     elif action == "care:change":
         await care.request_change(db, user, await provider_links(db, user))
+    elif action == "care:web":
+        await care.send_hub_link(db, user)
+    elif action == "care:signout":
+        await care.sign_out(db, user)
     elif action == "care:products":
         await care.send_products(db, user)
     elif action == "care:devices":
@@ -408,8 +413,8 @@ async def handle(db: AsyncSession, user: User, button_id: str | None, text: str)
     elif action == "invite:no":
         await outbound.send_text(db, user, "No problem – it's in the menu whenever you'd like it.", sender="aster_system")
     elif action == "menu:privacy":
-        await outbound.send_text(db, user, PRIVACY_TEXT.format(url=get_settings().privacy_policy_url),
-                                 sender="aster_system")
+        await outbound.send_buttons(db, user, PRIVACY_TEXT.format(url=get_settings().privacy_policy_url),
+                                    [Button("care:signout", "Sign out of Hub"), Button("menu:open", "Hub")])
     else:
         await send_menu(db, user)
 

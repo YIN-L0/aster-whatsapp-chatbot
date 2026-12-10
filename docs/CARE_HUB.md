@@ -1,6 +1,7 @@
 # Nearby prices and My Care Hub — design (draft v0.1)
 
-Status: **H1 (nearby prices) and H2 (Care Hub data + WhatsApp) built 2026-12-10; H3–H4 design, not implemented.** Decisions from the owner on
+Status: **H1 (nearby prices), H2 (Care Hub data + WhatsApp) and H3 (web page, private link, API) built
+2026-12-10; H4 (demo seed, docs) not started.** Decisions from the owner on
 2026-12-10 are in §1. Two features:
 
 - **A. Nearby prices** – when Aster searches for places near the user, each result shows the price and unit price of
@@ -124,7 +125,7 @@ Its list (`app/care.py`, max 10 rows, titles ≤ 24 characters):
 
 | Row | Does |
 |---|---|
-| Open My Care Hub | (H3) Sends the private web link (§3.3) with a one-line summary: "2 upcoming visits · 2 products · 1 device" |
+| Open My Care Hub | Sends the private web link (§3.3) with a one-line summary: "2 upcoming visits · 2 products · 1 device" |
 | My Appointments | As today |
 | My Products | Text list: name, days left, reorder date; buttons Add a product / Back |
 | My Devices | Text list (demo); buttons Connect a device / Back |
@@ -226,5 +227,6 @@ and patient account id instead of the token) – to be added to WEBSITE_API_SPEC
 ## 5. Open points
 
 - GymsciensX's fictional name and what it does (still not known) – not needed for these phases.
-- Bot WhatsApp number for the `wa.me` link: from settings (`WHATSAPP_DISPLAY_NUMBER`, new).
+- Bot WhatsApp number for the `wa.me` link: setting `WHATSAPP_DISPLAY_NUMBER` (digits with country code). Not set,
+  or a web-chat user: Reschedule / Cancel copy the request text for the user to paste in the chat instead.
 - Later: real device sync (PulseLoop API), real partner orders, and the website showing the hub.

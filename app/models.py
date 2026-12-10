@@ -386,3 +386,17 @@ class UserDevice(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(60))
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     demo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class HubToken(TimestampMixin, Base):
+    """A My Care Hub web link (docs/CARE_HUB.md §3.3). Only the SHA-256 of the token is stored; the token itself is
+    only in the link sent to the user."""
+
+    __tablename__ = "hub_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

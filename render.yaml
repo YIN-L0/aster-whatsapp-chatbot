@@ -47,6 +47,8 @@ services:
         sync: false
       - key: STAFF_WHATSAPP_NUMBERS
         sync: false
+      - key: WHATSAPP_DISPLAY_NUMBER   # the bot's number, for Reschedule / Cancel links on the Care Hub page
+        sync: false
 
 databases:
   # Same region as the web service: each reply makes ~20 queries, and a cross-region database added 2–3 s per reply.

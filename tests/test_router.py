@@ -276,7 +276,7 @@ async def test_my_care_opens_for_everyone_and_asks_about_the_clinic_only_when_ne
         await handle_inbound(way)
         menu = channel.sent[-1]
         assert menu["type"] == "list" and len(menu["button"]) <= 20
-        assert _ids(menu) == ["care:appointments", "care:products", "care:devices", "care:reminders", "care:book",
+        assert _ids(menu) == ["care:web", "care:appointments", "care:products", "care:devices", "care:reminders", "care:book",
                               "care:treatment", "care:change", "menu:open"]
         assert all(len(r["title"]) <= 24 and len(r["description"]) <= 72 for r in menu["rows"])
     await handle_inbound(inbound("My Appointments", button_id="care:appointments"))
