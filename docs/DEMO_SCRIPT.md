@@ -120,7 +120,19 @@ care team, no plan, no assessment questions – raised by the rules in code, wha
    → aftercare reminders ✅/⚠️ (from the client's sample, marked *draft – pending clinical sign-off*)
 2. **Yes, please!** → follow-up booked · `#reminder` → shows the appointment reminder
 
-## 6. Close (1 min)
+## 6. My Care Hub and nearby prices (3 min)
+`#demo carehub Emily` (⋮ → Scenario 5) adds the client's Care Hub mock-up as real data and sends the private link:
+an Essence Botox visit, a virtual Helix & Harvest nutrition consultation, Brightwell Vitamin C (8 days left – reorder
+soon), Brightwell Probiotic (22 days left) and the demo PulseLoop tracker.
+1. Open the link → the page: tiles, tabs, service / product / device cards. Show *Update supply → I got a new pack
+   today* (Vitamin C goes back to 30 days and "On track") and *View insights* (labelled sample data).
+2. Back in the chat: **I just started a 60-capsule bottle of fish oil, 2 a day** → Aster offers to track it; **yes**
+   → it appears on the page after a refresh, with its reorder date.
+3. **How much is Botox near 46032 Carmel, IN?** → three nearby places with unit prices and their source pages (or a
+   labelled estimate), plus a Maps link – "not Aster partners".
+4. HUB → My Care Hub → My Reminders shows the reorder reminder; Privacy & Settings → *Sign out of Hub* turns the link off.
+
+## 7. Close (1 min)
 - `#status` shows what Aster remembers for this patient.
 - Demo Console: everything is structured data (journeys, symptom timeline, risk levels, handoffs; for the companion:
   profile, assessment, plans, referrals). Nothing lives only in the chat.
@@ -138,5 +150,8 @@ care team, no plan, no assessment questions – raised by the rules in code, wha
 | WhatsApp number | Meta test number ("Test Number") | Clinic's verified business number + approved templates |
 | Staff alerts | WhatsApp to one staff number | Clinic's chosen channel, on-call rota, SLA |
 | Helix & Harvest | Fictional provider, fake contacts | Real partner agreements and referral terms |
+| Partners Strideline, PulseLoop, Brightwell | Fictional, fake contacts, demo prices | Real partner agreements, catalogs and prices |
+| Devices in My Care Hub | Demo PulseLoop tracker with sample numbers | The device maker's API, with the user's permission |
+| Nearby prices | Live web search, prices from public pages (may be out of date) | Same, plus partner price feeds where available |
 | Companion rules (`companion.yaml`, `weight_gut.yaml`) | Drafts | Clinical review before real users |
 | WhatsApp `/` commands and ice breakers | `scripts/setup_whatsapp_commands.py` (dry run by default) | Applied to the business number |

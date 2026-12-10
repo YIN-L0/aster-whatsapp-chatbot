@@ -56,11 +56,12 @@ def _line(user: User, a: Appointment) -> dict:
     what = (a.service if external else _words(a.service or a.purpose)) or "Appointment"
     note = " (awaiting clinic confirmation)" if a.status == "pending" else ""
     where = f" at {a.location}" if a.location else ""
-    partner = None if external else providers.get(a.provider_slug or "essence")
+    # A partner's visit (an Essence booking, or one the user added with a partner) shows the partner's name and kind
+    partner = providers.get(a.provider_slug or "essence") if a.provider_slug != "external" else None
+    name = (partner or {}).get("name") or a.provider_name
     return {"start": _local(user, a.starts_at), "text": f"{what} · {a.provider_name}{where}{note}",
-            "clinic": not external, "id": a.id, "service": what, "status": a.status,
-            "provider": a.provider_name if external else (partner or {}).get("name", a.provider_name),
-            "with": None if external else a.provider_name,
+            "clinic": not external, "id": a.id, "service": what, "status": a.status, "provider": name,
+            "with": a.provider_name if a.provider_name != name else None,
             "kind": (partner or {}).get("kind") or "Your provider", "location": a.location,
             "website": a.website or _site(partner),
             "minutes": a.duration_minutes}

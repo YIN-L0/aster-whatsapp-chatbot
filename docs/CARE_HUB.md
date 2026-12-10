@@ -1,8 +1,8 @@
-# Nearby prices and My Care Hub — design (draft v0.1)
+# Nearby prices and My Care Hub — design (v1.0)
 
-Status: **H1 (nearby prices), H2 (Care Hub data + WhatsApp) and H3 (web page, private link, API) built
-2026-12-10; H4 (demo seed, docs) not started.** Decisions from the owner on
-2026-12-10 are in §1. Two features:
+Status: **built and deployed 2026-12-10** – H1 nearby prices, H2 Care Hub data + WhatsApp, H3 web page + private
+link + API, H4 demo seed (`#demo carehub [name]`) and docs. The website version of the hub is still to do (§5).
+Decisions from the owner on 2026-12-10 are in §1. Two features:
 
 - **A. Nearby prices** – when Aster searches for places near the user, each result shows the price and unit price of
   the service, found on the web; if no price is found, a clearly labelled estimate range.
@@ -229,4 +229,5 @@ and patient account id instead of the token) – to be added to WEBSITE_API_SPEC
 - GymsciensX's fictional name and what it does (still not known) – not needed for these phases.
 - Bot WhatsApp number for the `wa.me` link: setting `WHATSAPP_DISPLAY_NUMBER` (digits with country code). Not set,
   or a web-chat user: Reschedule / Cancel copy the request text for the user to paste in the chat instead.
-- Later: real device sync (PulseLoop API), real partner orders, and the website showing the hub.
+- Later: real device sync (PulseLoop API), real partner orders, and the website showing the hub (the API is ready
+  for it; website access by site key + account id is described in WEBSITE_API_SPEC.md).

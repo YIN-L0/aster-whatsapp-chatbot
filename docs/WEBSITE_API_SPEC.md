@@ -150,3 +150,11 @@ Acceptance (owner, on the test site with the engine on Aster):
 
 The bot will offer to continue on WhatsApp for reminders, using a link that pre-fills a pairing code. Nothing
 changes in this API for that; WhatsApp messages will also appear in `GET /messages` once linked.
+
+### My Care Hub on the website (later)
+
+The bot serves a Care Hub page and JSON API at `/hub` (docs/CARE_HUB.md §3.5): `GET /hub/api/summary`, products
+(`POST`, `PATCH /{id}`) and the demo device (`POST`, `DELETE /{id}`). Today they take the user's private link token.
+For the website, the same endpoints will also accept the site API key plus the patient account id
+(`X-Site-Key`, `X-Account-Id`), so the logged-in patient area can show the hub without a WhatsApp link. Not built yet.
+

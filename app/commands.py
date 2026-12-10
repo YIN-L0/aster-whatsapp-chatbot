@@ -2,17 +2,19 @@
 Demo commands (DEMO_MODE only): #demo, #checkin, #reminder, #status, #resolve, #reset, #help.
 """
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import booking, journeys, outbound, router
 from app.config import get_settings
-from app.followups import plan_for_journey, send_checkin
+from app.followups import plan_for_journey, schedule_appointment_reminder, send_checkin
 from app.handoff import create_handoff, resolve_all
 from app.models import (
-    AgentRun, Appointment, Checkin, CompanionAssessment, Handoff, JournalEntry, Journey, Message, PendingAction,
+    AgentRun, Appointment, Checkin, CompanionAssessment, Handoff, HubToken, JournalEntry, Journey, Message,
+    PendingAction,
     Plan, ProfileFact, ProviderLink, ReferralOffer, SymptomObservation, User, UserDevice, UserGoal, UserProduct,
     utcnow,
 )
@@ -29,6 +31,7 @@ DEMO_SCENARIOS = {
 HELP = """*Aster demo commands*
 #demo glp1 | nad | filler | body | botox [day] [name] – start a scenario and send that day's check-in
    e.g. "#demo filler 2 Emily"
+#demo carehub [name] – sample My Care Hub (2 visits, 2 products, 1 device) and its web link
 #checkin – jump forward to the next scheduled check-in and send it now
 #reminder – send the next appointment reminder now
 #status – what Aster has recorded for you
@@ -43,7 +46,7 @@ async def wipe_user_data(db: AsyncSession, user: User, keep_messages: bool = Fal
         await db.execute(delete(SymptomObservation).where(SymptomObservation.journey_id.in_(jids)))
     for model in (JournalEntry, Checkin, Appointment, Handoff, PendingAction, AgentRun, Journey,
                   ProfileFact, UserGoal, CompanionAssessment, Plan, ReferralOffer, ProviderLink, UserProduct,
-                  UserDevice):
+                  UserDevice, HubToken):
         await db.execute(delete(model).where(model.user_id == user.id))
     if not keep_messages:
         await db.execute(delete(Message).where(Message.user_id == user.id))
@@ -106,6 +109,10 @@ async def handle(db: AsyncSession, user: User, text: str) -> bool:
 
     if cmd == "#status":
         await outbound.send_text(db, user, await status_text(db, user), sender="aster_system")
+        return True
+
+    if cmd == "#demo" and len(parts) > 1 and parts[1].lower() == "carehub":
+        await seed_care_hub(db, user, parts[2] if len(parts) > 2 else None)
         return True
 
     if cmd == "#demo":
@@ -197,3 +204,40 @@ async def status_text(db: AsyncSession, user: User) -> str:
     for h in handoffs:
         lines.append(f"Open handoff: {h.urgency} ({h.reason})")
     return "\n".join(lines)
+
+
+async def seed_care_hub(db: AsyncSession, user: User, name: str | None) -> None:
+    """The client's Care Hub mock-up as real data: an Essence Botox visit, a virtual Helix & Harvest nutrition
+    consultation, Vitamin C (8 days left – reorder soon), a probiotic (22 days left) and the demo PulseLoop tracker."""
+    from app import care, care_hub
+
+    await wipe_user_data(db, user, keep_messages=True)
+    if name:
+        user.first_name = name.capitalize()
+    user.onboarding_state, user.health_consent, user.proactive_opt_in, user.conversation_mode = "active", True, True, "ai"
+    user.active_mode = user.active_mode if user.active_mode not in (None, "none") else "companion"
+    await router.add_link(db, user, "essence", "verified", "demo_seed")
+    tz = ZoneInfo(user.timezone)
+    today = care_hub.today(user)
+
+    def at(days: int, hour: int, minute: int = 0) -> datetime:
+        return datetime.combine(today + timedelta(days=days), time(hour, minute), tzinfo=tz)
+
+    visits = [
+        Appointment(user_id=user.id, starts_at=at(8, 14, 30), purpose="new_treatment", service="botox_treatment",
+                    provider_slug="essence", provider_name="Claire Benson, RN", source="demo_mock",
+                    location="Essence Aesthetics & Wellness, Indianapolis, IN"),
+        Appointment(user_id=user.id, starts_at=at(12, 11), purpose="consultation", service="Nutrition consultation",
+                    provider_slug="helix_harvest", provider_name="Helix & Harvest", source="user_reported",
+                    location="Virtual consultation", duration_minutes=30),
+    ]
+    db.add_all(visits)
+    await db.flush()
+    for a in visits:
+        await schedule_appointment_reminder(db, user, a)
+    for product, days_ago in (("Brightwell Vitamin C", 22), ("Brightwell Probiotic", 8)):
+        await care_hub.add_product(db, user, name=product, servings_total=30, received_on=today - timedelta(days=days_ago))
+    await care_hub.connect_demo_device(db, user)
+    await outbound.send_text(db, user, "🧪 Demo: sample My Care Hub data added – 2 upcoming visits, 2 products "
+                             "(Vitamin C runs low), 1 demo device.", sender="aster_system")
+    await care.send_hub_link(db, user)

@@ -180,3 +180,28 @@ async def test_too_many_calls_are_slowed_down(channel, web, monkeypatch):
     token = await _link(channel)
     codes = [web.get("/hub/api/summary", headers=_auth(token)).status_code for _ in range(4)]
     assert codes == [200, 200, 200, 429]
+
+
+async def test_demo_carehub_seeds_the_mock_up_and_sends_the_link(channel, web):
+    await consent(channel)
+    set_provider(FakeProvider([]))
+    await handle_inbound(inbound("#demo carehub Emily"))
+    assert "sample My Care Hub data added" in channel.sent[-2]["text"]
+    text = channel.sent[-1]["text"]
+    assert "🌿 *My Care Hub* – 2 upcoming visits · 2 products · 1 device" in text
+    token = text.split("/hub#t=")[1].split()[0]
+    data = web.get("/hub/api/summary", headers=_auth(token)).json()
+    botox, nutrition = data["services"]
+    assert (botox["service"], botox["provider"], botox["with"], botox["own"]) == (
+        "Botox treatment", "Essence Aesthetics & Wellness", "Claire Benson, RN", False)
+    assert (nutrition["provider"], nutrition["kind"], nutrition["virtual"]) == (
+        "Helix & Harvest", "Online nutrition and DNA-nutrition service", True)
+    assert [(p["name"], p["days_left"], p["badge"], p["brand"]) for p in data["products"]] == [
+        ("Brightwell Vitamin C", 8, "Reorder soon", "Brightwell Supplements"),
+        ("Brightwell Probiotic", 22, "On track", "Brightwell Supplements")]
+    assert all(p["reorder_url"] for p in data["products"]) and data["devices"][0]["name"] == "PulseLoop tracker"
+
+    await handle_inbound(inbound("#demo carehub"))  # again: replaced, not doubled
+    assert "2 upcoming visits · 2 products · 1 device" in channel.sent[-1]["text"]
+    await handle_inbound(inbound("#reset"))
+    assert web.get("/hub/api/summary", headers=_auth(token)).status_code == 401
