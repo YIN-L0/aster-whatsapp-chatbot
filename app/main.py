@@ -7,7 +7,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from sqlalchemy import text, update
 
-from app import admin, booking, cal, hub, router, webchat
+from app import admin, booking, cal, hub, router, site_hub, webchat
 from app.channels import get_channel, parse_webhook, verify_signature
 from app.config import get_settings
 from app.db import init_db, session_scope
@@ -48,6 +48,7 @@ async def _warm_booking_catalog() -> None:
 app = FastAPI(title="Aster WhatsApp demo", lifespan=lifespan)
 app.include_router(webchat.router)
 app.include_router(hub.router)
+app.include_router(site_hub.router)
 
 
 @app.get("/healthz")

@@ -46,6 +46,10 @@
   .badge.soon { background: var(--amber-soft); color: var(--amber-text); }
   .badge.out { background: var(--red-soft); color: var(--red-text); }
   .badge.pending { background: #eef0f6; color: #4a5372; }
+  .badge.site { background: #f3ece6; color: #7a4f3a; }
+  body.embed { background: transparent; }
+  body.embed main { padding-top: 4px; }
+  body.embed header, body.embed h1, body.embed .sub { display: none; }
   .rows { margin-top: 14px; font-size: 14px; }
   .rows p { margin: 3px 0; }
   .rows strong { font-weight: 700; }
@@ -154,12 +158,18 @@
 <script>
 (() => {
   const KEY = "aster-hub-token";
-  const fromHash = new URLSearchParams(location.hash.slice(1)).get("t");
+  const EMBED_KEY = "aster-hub-embed";
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const fromHash = hash.get("t");
   if (fromHash) {
     sessionStorage.setItem(KEY, fromHash);
+    sessionStorage.setItem(EMBED_KEY, hash.get("embed") === "1" ? "1" : "");
     history.replaceState(null, "", location.pathname);  // the token leaves the address bar
   }
   const token = sessionStorage.getItem(KEY);
+  // embed: shown inside My Care Hub on the Aster website, which has its own header
+  const embed = sessionStorage.getItem(EMBED_KEY) === "1";
+  if (embed) document.body.classList.add("embed");
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? esc(u) : "";
@@ -180,8 +190,9 @@
     $("hub").hidden = true;
   }
 
-  const EXPIRED = "<b>This link has expired.</b><p>For a new one, open WhatsApp and type <b>HUB</b> → <b>My Care Hub</b> → " +
-                  "<b>Open My Care Hub</b>.</p>";
+  const EXPIRED = embed ? "<b>Your session has ended.</b><p>Please reload this page.</p>"
+    : "<b>This link has expired.</b><p>For a new one, open WhatsApp and type <b>HUB</b> → <b>My Care Hub</b> → " +
+      "<b>Open My Care Hub</b>.</p>";
 
   async function api(path, options = {}) {
     const res = await fetch("/hub/api" + path, {
@@ -249,6 +260,23 @@
     </div>`;
   }
 
+  function siteCard(s) {
+    const manage = safeUrl(data.manage_url)
+      ? `<div class="actions"><a class="btn" href="${safeUrl(data.manage_url)}" target="_top">Manage on My Appointments</a></div>` : "";
+    const status = s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1) : "Requested";
+    return `<div class="card">
+      <div class="top"><div class="icon">✧</div>
+        <div class="title"><b>${esc(s.service)}</b><span>${[s.provider, "Requested on the website"].filter(Boolean).map(esc).join(" · ")}</span></div>
+        ${badge(status, "site")}</div>
+      <div class="rows">
+        ${s.when ? `<p>${esc(s.when)}</p>` : "<p>Time to be confirmed</p>"}
+        ${s.location ? `<p>📍 ${esc(s.location)}</p>` : ""}
+        ${s.reference ? `<p>Reference: ${esc(s.reference)}</p>` : ""}
+      </div>
+      ${manage}
+    </div>`;
+  }
+
   function productCard(p) {
     const cls = p.badge === "On track" ? "" : p.badge === "Run out" ? "out" : "soon";
     const pct = p.servings_total ? Math.round(100 * p.servings_left / p.servings_total) : 0;
@@ -308,8 +336,10 @@
     $("t-products").textContent = data.tiles.products;
     $("t-devices").textContent = data.tiles.devices;
     $("t-devices-label").textContent = data.tiles.devices === 1 ? "Connected device" : "Connected devices";
-    $("s-count").textContent = data.services.length ? `· ${data.services.length} upcoming` : "";
-    $("services").innerHTML = data.services.length ? data.services.map(serviceCard).join("")
+    const site = data.site_services || [];
+    const visits = data.services.length + site.length;
+    $("s-count").textContent = visits ? `· ${visits} upcoming` : "";
+    $("services").innerHTML = visits ? data.services.map(serviceCard).join("") + site.map(siteCard).join("")
       : '<div class="empty">No upcoming visits. Book or add one in the chat – type HUB → My Care Hub.</div>';
     $("products").innerHTML = data.products.length ? data.products.map(productCard).join("")
       : '<div class="empty">No products yet. Add one below, or tell Aster in the chat – it counts down and reminds you before it runs out.</div>';
@@ -398,6 +428,12 @@
       if (e.message !== "expired") { $("add-err").textContent = e.message; $("add-err").hidden = false; }
     }
   });
+
+  // Inside the website's frame: tell the page how tall the hub is, so it needs no scrollbar of its own
+  if (embed && window.parent !== window) {
+    const send = () => window.parent.postMessage({type: "aster-hub-height", height: document.documentElement.scrollHeight}, "*");
+    new ResizeObserver(send).observe(document.body);
+  }
 
   load();
 })();

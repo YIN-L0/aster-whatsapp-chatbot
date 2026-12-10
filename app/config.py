@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     price_search_model: str = ""  # empty = ANTHROPIC_MODEL
     # The bot's WhatsApp number (digits, with country code), for "Reschedule"/"Cancel" links on the Care Hub page
     whatsapp_display_number: str = ""
+    # My Care Hub on the Aster website (docs/CARE_HUB_WEBSITE.md): the key the website server sends as X-Site-Key.
+    # Empty = the website API is off (404). HUB_FRAME_ORIGINS: sites allowed to show /hub in a frame.
+    site_api_key: str = ""
+    hub_frame_origins: str = "https://aster-us.com https://aster.navo7.com"
     staff_whatsapp_numbers: str = ""  # comma separated wa_ids that receive handoff alerts
     demo_mode: bool = True
     admin_token: str = "admin-key"

@@ -48,6 +48,9 @@ async def wipe_user_data(db: AsyncSession, user: User, keep_messages: bool = Fal
                   ProfileFact, UserGoal, CompanionAssessment, Plan, ReferralOffer, ProviderLink, UserProduct,
                   UserDevice, HubToken):
         await db.execute(delete(model).where(model.user_id == user.id))
+    from app import site_hub
+
+    await site_hub.wipe(db, user)
     if not keep_messages:
         await db.execute(delete(Message).where(Message.user_id == user.id))
 
@@ -57,6 +60,10 @@ async def handle(db: AsyncSession, user: User, text: str) -> bool:
     upper = t.upper()
     s = get_settings()
 
+    from app import site_hub
+
+    if await site_hub.handle_link_message(db, user, t):  # "LINK 123456" from the Aster website's My Care Hub
+        return True
     if upper in ("STOP", "UNSUBSCRIBE"):
         user.proactive_opt_in = False
         await db.execute(

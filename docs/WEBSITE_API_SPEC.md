@@ -153,8 +153,8 @@ changes in this API for that; WhatsApp messages will also appear in `GET /messag
 
 ### My Care Hub on the website (later)
 
-The bot serves a Care Hub page and JSON API at `/hub` (docs/CARE_HUB.md §3.5): `GET /hub/api/summary`, products
-(`POST`, `PATCH /{id}`) and the demo device (`POST`, `DELETE /{id}`). Today they take the user's private link token.
-For the website, the same endpoints will also accept the site API key plus the patient account id
-(`X-Site-Key`, `X-Account-Id`), so the logged-in patient area can show the hub without a WhatsApp link. Not built yet.
+The bot serves a Care Hub page and JSON API at `/hub` (docs/CARE_HUB.md §3.5). The website shows it in a frame on
+its own page: its server calls `/hub/api/site/*` with `X-Site-Key` (status, link-code, session, unlink), the patient
+links once by sending `LINK 123456` in WhatsApp, and the session call returns a 2-hour `/hub#t=…&embed=1` URL.
+Full contract: docs/CARE_HUB_WEBSITE.md §4.
 

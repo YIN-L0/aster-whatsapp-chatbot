@@ -208,8 +208,10 @@ async def send_hub_link(db: AsyncSession, user: User) -> None:
 
 
 async def sign_out(db: AsyncSession, user: User) -> None:
-    from app import hub
+    from app import hub, site_hub
 
     await hub.revoke_all(db, user)
-    await outbound.send_buttons(db, user, "Done – your My Care Hub links no longer work. You can get a new one from "
-                                "My Care Hub anytime.", [Button("menu:open", "Hub")])
+    site = await site_hub.unlink_user(db, user)
+    extra = " Your Aster website account is disconnected too." if site else ""
+    await outbound.send_buttons(db, user, "Done – your My Care Hub links no longer work." + extra + " You can get a "
+                                "new link from My Care Hub anytime.", [Button("menu:open", "Hub")])

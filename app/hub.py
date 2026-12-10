@@ -18,7 +18,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import cal, care, care_hub, providers
@@ -51,8 +51,10 @@ async def revoke_all(db: AsyncSession, user: User) -> None:
 
 
 async def new_link(db: AsyncSession, user: User) -> str:
-    """A fresh private link; the user's older links stop working."""
-    await revoke_all(db, user)
+    """A fresh private link; the user's older WhatsApp links stop working (website sessions are kept)."""
+    await db.execute(update(HubToken).where(HubToken.user_id == user.id, HubToken.revoked_at.is_(None),
+                                            or_(HubToken.source.is_(None), HubToken.source != "site"))
+                     .values(revoked_at=utcnow()))
     token = secrets.token_urlsafe(32)
     db.add(HubToken(user_id=user.id, token_hash=_hash(token), expires_at=utcnow() + timedelta(days=LINK_DAYS)))
     await db.flush()
@@ -60,6 +62,10 @@ async def new_link(db: AsyncSession, user: User) -> str:
 
 
 async def _user_for(db: AsyncSession, authorization: str | None) -> User:
+    return (await _auth(db, authorization))[0]
+
+
+async def _auth(db: AsyncSession, authorization: str | None) -> tuple[User, HubToken]:
     token = (authorization or "").removeprefix("Bearer ").strip()
     if not token or len(token) > 100:
         raise HTTPException(status_code=401, detail="missing")
@@ -78,7 +84,7 @@ async def _user_for(db: AsyncSession, authorization: str | None) -> User:
     if user is None or not user.health_consent:
         raise HTTPException(status_code=401, detail="expired")
     row.last_used_at = utcnow()
-    return user
+    return user, row
 
 
 # ---------- what the page shows ----------
@@ -147,14 +153,32 @@ def _device(user: User, d: UserDevice) -> dict:
             "insights": {"sleep": m["sleep"], "steps": m["steps"], "recovery": m["recovery"]}}
 
 
-async def summary(db: AsyncSession, user: User) -> dict:
+def _site_services(site: dict | None) -> list[dict]:
+    """The website's own appointment requests, as the website sent them (read-only on the hub page)."""
+    out = []
+    for i in (site or {}).get("items") or []:
+        start = None
+        if i.get("start"):
+            try:
+                start = datetime.fromisoformat(i["start"])
+            except ValueError:
+                start = None
+        out.append({"reference": i.get("reference"), "service": i.get("service"), "provider": i.get("provider"),
+                    "location": i.get("location"), "status": (i.get("status") or "requested").replace("_", " ").lower(),
+                    "when": _when(start) if start else None, "start": start.isoformat() if start else None})
+    return sorted(out, key=lambda x: x["start"] or "9999")
+
+
+async def summary(db: AsyncSession, user: User, site: dict | None = None) -> dict:
     services = await _services(db, user)
+    site_services = _site_services(site)
     products = [_product(user, p) for p in await care_hub.products(db, user)]
     devices = [_device(user, d) for d in await care_hub.devices(db, user)]
     return {
         "first_name": user.first_name,
-        "tiles": {"visits": len(services), "products": len(products), "devices": len(devices)},
+        "tiles": {"visits": len(services) + len(site_services), "products": len(products), "devices": len(devices)},
         "services": services, "products": products, "devices": devices,
+        "site_services": site_services, "manage_url": (site or {}).get("manage_url"),
         "chat": _chat_link(user, "Hi Aster"),
         "today": _day(care_hub.today(user)),
     }
@@ -183,16 +207,28 @@ class ProductChange(BaseModel):
     servings_left: int | None = Field(default=None, ge=0, le=1000)
 
 
+def page_headers() -> dict:
+    """The page may be shown in a frame only on the Aster website (My Care Hub there); the API never."""
+    from app.site_hub import frame_origins
+
+    origins = " ".join(frame_origins())
+    headers = {k: v for k, v in HEADERS.items() if k != "X-Frame-Options"}
+    headers["Content-Security-Policy"] = "frame-ancestors " + (origins or "'none'")
+    if not origins:
+        headers["X-Frame-Options"] = "DENY"
+    return headers
+
+
 @router.get("", response_class=HTMLResponse)
 async def page():
-    return HTMLResponse(PAGE.read_text(encoding="utf-8"), headers=HEADERS)
+    return HTMLResponse(PAGE.read_text(encoding="utf-8"), headers=page_headers())
 
 
 @router.get("/api/summary")
 async def api_summary(authorization: str | None = Header(default=None)):
     async with session_scope() as db:
-        user = await _user_for(db, authorization)
-        return _json(await summary(db, user))
+        user, row = await _auth(db, authorization)
+        return _json(await summary(db, user, row.site_items if row.source == "site" else None))
 
 
 async def _own_product(db: AsyncSession, user: User, pid: str) -> UserProduct:

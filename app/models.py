@@ -400,3 +400,30 @@ class HubToken(TimestampMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # "site" = opened from the Aster website (docs/CARE_HUB_WEBSITE.md); empty = a WhatsApp link
+    source: Mapped[str | None] = mapped_column(String(16))
+    # Site tokens only: the patient's website appointment requests, sent by the website when it opened the hub
+    site_items: Mapped[dict | None] = mapped_column(JSON)
+
+
+class SiteLink(TimestampMixin, Base):
+    """An Aster website account linked to this WhatsApp user with a LINK code (docs/CARE_HUB_WEBSITE.md §4)."""
+
+    __tablename__ = "site_links"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SiteLinkCode(TimestampMixin, Base):
+    """A 6-digit linking code shown on the website. Only its SHA-256 is stored; it works once, for 10 minutes."""
+
+    __tablename__ = "site_link_codes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    account_id: Mapped[str] = mapped_column(String(64), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
