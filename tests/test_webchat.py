@@ -65,3 +65,24 @@ async def test_webchat_entry_source_and_menu_list():
         rows = data["messages"][-1]["buttons"]
         assert data["messages"][-1]["list_button"] == "Your Longevity Hub"  # shown as the button that opens the rows
         assert rows[2]["id"] == "menu:care" and rows[2]["description"]
+
+
+async def test_admin_can_delete_a_web_test_user_but_never_a_whatsapp_user():
+    from sqlalchemy import func, select
+
+    from app.db import session_scope
+    from app.models import Message, User
+
+    set_channel(RoutingChannel(ConsoleChannel(echo=False)))
+    set_provider(FakeProvider([]))
+    uid = "web123456789077"
+    async with _client() as c:
+        await c.post("/chat/api/send", json={"user_id": uid, "text": "hi"})
+        await _wait_for(c, uid, lambda d: d["messages"])
+        assert (await c.delete("/chat/api/user", params={"user_id": uid}, headers={"X-Demo-Key": "wrong"})).status_code == 403
+        assert (await c.delete("/chat/api/user", params={"user_id": "15551230000"})).status_code == 400
+        assert (await c.delete("/chat/api/user", params={"user_id": uid})).json() == {"deleted": uid}
+        assert (await c.delete("/chat/api/user", params={"user_id": uid})).status_code == 404
+    async with session_scope() as db:
+        assert await db.scalar(select(func.count()).select_from(User).where(User.wa_id == uid)) == 0
+        assert await db.scalar(select(func.count()).select_from(Message)) == 0
