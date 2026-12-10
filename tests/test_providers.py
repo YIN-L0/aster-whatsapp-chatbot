@@ -9,8 +9,8 @@ def _fake(slug, name, modes, state=None):
 
 
 def test_catalog_files_are_valid_and_have_no_checkout_links():
-    assert set(providers.catalog()) == {"essence", "helix_harvest", "strideline", "pulseloop", "brightwell"}
-    assert [p["slug"] for p in providers.opening_list()] == ["essence", "strideline", "pulseloop", "brightwell"]
+    assert set(providers.catalog()) == {"essence", "helix_harvest", "strideline", "pulseloop", "brightwell", "ironvale"}
+    assert [p["slug"] for p in providers.opening_list()] == ["essence", "strideline", "pulseloop", "brightwell", "ironvale"]
     for p in providers.catalog().values():
         assert p["relationship"]["disclosure"].startswith("Aster partners with")
         assert all(s["need"] in providers.NEEDS for s in p["services"]), p["slug"]
@@ -72,6 +72,9 @@ def test_new_partners_match_their_need_and_supplements_respect_caution():
     assert providers.match("s_supplement", caution=True)["options"] == []
     assert providers.match("s_supplement", age=16)["options"] == []
     assert "Strideline Coaching" in [o["name"] for o in providers.match("s_fitness")["options"]]
+    fitness = providers.match("s_fitness", state="IN")["options"]
+    assert "Ironvale Training" in [o["name"] for o in fitness]
+    assert providers.find_entry("Hi Aster (IVT)") == "ironvale"
     assert providers.find_entry("I weigh 70 kg (BW)") is None
 
 

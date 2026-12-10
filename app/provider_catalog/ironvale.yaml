@@ -1,0 +1,20 @@
+# FICTIONAL DEMO PROVIDER – Ironvale Training is made up. Contact details, prices (marked "demo price") and coverage are placeholders.
+slug: ironvale
+name: Ironvale Training
+aliases: [Ironvale]  # names a plan must never contain
+# Codes in a provider's QR / wa.me link text, e.g. "Hi Aster (ESS)" or "ref:ESS" (docs/COMPANION_REDESIGN.md §6.1)
+entry_codes: [IVT]
+opening_list: 5  # position in the "have you used any of our partners?" list new users get
+kind: Fitness and strength training
+relationship:
+  type: partner
+  disclosure: "Aster partners with Ironvale Training. This is an option, not a medical recommendation."
+modes: [in_person, virtual]
+locations: [{city: Indianapolis, state: IN}]
+age_min: 18
+contact: {phone: "(317) 555-0166", email: train@ironvale.example, website: "https://www.ironvale.example"}
+booking: contact
+services:
+  - {need: s_fitness, label: Strength and conditioning training (1:1 or small group),
+     price_text: "$85 per 1:1 session, or $49 per small-group class (demo price)",
+     about: "Coach-led strength, conditioning and mobility training, in the gym or by video."}

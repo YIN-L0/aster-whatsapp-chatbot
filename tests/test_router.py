@@ -46,7 +46,7 @@ async def test_direct_user_gets_the_essence_question_once_and_lands_in_the_compa
     triage = channel.sent[-1]
     assert triage["type"] == "list" and "any of our partners" in triage["text"] and len(triage["button"]) <= 20
     assert _ids(triage) == ["entry:essence", "entry:strideline", "entry:pulseloop", "entry:brightwell",
-                            "entry:direct", "entry:skip"]  # the Helix demo brand is not listed
+                            "entry:ironvale", "entry:direct", "entry:skip"]  # the Helix demo brand is not listed
     assert len(triage["rows"]) <= 10
     assert all(len(r["title"]) <= 24 and len(r["description"]) <= 72 for r in triage["rows"])
 

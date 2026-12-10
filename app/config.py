@@ -1,4 +1,5 @@
 from functools import lru_cache
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -69,6 +70,8 @@ class Settings(BaseSettings):
             url = "postgresql+asyncpg://" + url[len("postgres://"):]
         elif url.startswith("postgresql://"):
             url = "postgresql+asyncpg://" + url[len("postgresql://"):]
+        if url.startswith("postgresql+asyncpg://"):
+            url = _with_ssl(url)
         return url
 
     @property
@@ -78,6 +81,20 @@ class Settings(BaseSettings):
     @property
     def whatsapp_enabled(self) -> bool:
         return bool(self.wa_access_token and self.wa_phone_number_id)
+
+
+def _with_ssl(url: str) -> str:
+    """asyncpg doesn't understand libpq's sslmode=…, and connects without TLS by default. Render's *external* database
+    URLs (host with a domain, e.g. dpg-….oregon-postgres.render.com) require TLS, so those get ssl=require. Internal
+    hosts without a domain (dpg-…-a, localhost, a docker service name) are left alone."""
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query))
+    if "sslmode" in query:
+        query.setdefault("ssl", query.pop("sslmode"))
+    host = parts.hostname or ""
+    if "ssl" not in query and "." in host and host not in ("127.0.0.1",) and not host.endswith(".local"):
+        query["ssl"] = "require"
+    return urlunsplit(parts._replace(query=urlencode(query)))
 
 
 @lru_cache
